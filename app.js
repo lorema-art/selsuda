@@ -3002,7 +3002,9 @@ function startSuspendWatch() {
   if (_suspendTimer) return;
   const tick = async () => { try { await checkSuspendNow(false); } catch (_) {} _suspendTimer = setTimeout(tick, _suspendLocked ? 120000 : 600000); };
   _suspendTimer = setTimeout(tick, _suspendLocked ? 120000 : 600000);
-  if (!window._suspendVis) { window._suspendVis = true; document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkSuspendNow(false); }); }
+  if (!window._suspendVis) { window._suspendVis = true; document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { checkSuspendNow(false); refreshSessionCohort(); } }); }
+  // 🚫 전체명단 '아님'(11-30) — 켜 둔 앱도 5분마다 확인(blocked 면 refreshSessionCohort 가 로그아웃시킴)
+  if (!window._rosterTimer) window._rosterTimer = setInterval(() => { if (session && session.userId) refreshSessionCohort(); }, 300000);
 }
 async function checkSuspendNow(manual) {
   if (!session || !session.userId || !BRAIN || !BRAIN.deliveryUrl) return;

@@ -261,7 +261,7 @@ window.returnsView = async function (q) {
   if (!d.ok) { $('main').innerHTML = back + `<div class="warn">${esc(d.error || '불러오기 실패')}${/inspReturns|unknown|알 수 없/i.test(d.error || '') ? ' — 배송 두뇌 새 버전 배포가 필요해요' : ''}</div>`; return; }
   RETS = d.items || [];
   $('main').innerHTML = back + `<div class="card"><h2 style="margin:0">↩ 돌아오는 고객반품 ${RETS.length}건</h2>
-      <div class="muted" style="margin-top:6px">반품 박스가 사무실에 도착하면 <b>[도착 확인]</b>을 누르세요. 반품배송비 차감·재고 복구가 되고, 그 물건은 바로 <b>검수 대기</b>에 떠요(상태 확인 후 검수 완료).</div>
+      <div class="muted" style="margin-top:6px">반품 박스가 사무실에 도착하면 <b>[도착 확인]</b>을 누르세요. 반품배송비 차감·재고 복구가 되고, <b>문제 없음이면 검수완료까지 바로</b> 처리돼요(다시 검수 안 잡아도 돼요).</div>
       <div class="row" style="margin-top:8px"><input id="rq" placeholder="반품송장 뒷자리 · 사서함 · 이름 · 상품" oninput="returnsFilter(this.value)"></div></div>
     <div id="retList"></div>`;
   returnsFilter(q || '');
@@ -294,7 +294,7 @@ window.returnArrive = function (i) {
       <textarea id="rissue" rows="2" placeholder="예) 박스 개봉됨, 본품 찌그러짐, 구성품(설명서) 없음"></textarea></div>
     <button class="btn" id="rbOk" onclick="returnDone(false)">✅ 문제 없음 — 도착 확인 (사진은 보관만)</button>
     <button class="btn pink" id="rbBad" onclick="returnDone(true)">⚠ 제품에 문제 있음 — 수강생에게 사진 보내고 도착 확인</button>
-    <p class="muted">도착 확인을 누르면 회수완료로 처리돼요(반품배송비 차감 · 재고 복구 → 검수 대기). 문제 있음으로 보내면 그 물건은 검수 완료가 막히고, 수강생이 구매처 반품을 할 수 있어요.</p>`;
+    <p class="muted">문제 없음 = 회수완료 + 검수완료까지 한 번에(반품배송비 차감 · 재고 복구). 문제 있음으로 보내면 그 물건은 검수 완료가 막히고, 수강생이 구매처 반품을 할 수 있어요.</p>`;
 };
 window.retAddPhotos = async function (files) {
   const list = Array.from(files || []); if (!list.length) return;

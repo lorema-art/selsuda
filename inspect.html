@@ -419,7 +419,9 @@ window.qtyCheck = function () {
 let LAST_AI = null, NOMB = false;
 // 📮 '사서함 번호 없음' 안내는 자동으로 보내지 않는다(11-12 루크: 주소에 번호를 적었는데도 안내가 감 = AI가 못 읽은 것).
 //  AI가 번호를 못 찾았을 때만, 검수 완료 직전에 담당자에게 송장을 직접 보고 확인받는다.
+// 12-02 루크: '사서함 번호 없음' 수강생 안내 기능 삭제 → 항상 안 보냄
 function noMbOk() {
+  return false;
   if (!NOMB) return false;
   return confirm('📮 AI가 송장에서 사서함 번호를 못 찾았어요.\n\n송장(받는 주소)을 직접 보고 확인해 주세요.\n정말 사서함 번호가 없나요?\n\n[확인] = 번호 없음 → 수강생에게 "사서함 번호를 꼭 적어주세요" 안내 보내기\n[취소] = 번호 있음(AI가 못 읽음) → 안내 안 보냄');
 }
@@ -690,11 +692,10 @@ async function findRead() {
     if (d.lite) {                                       // ⚡ 빠른 AI는 유통기한을 안 읽음 → 이 읽기가 끝나자마자 정확한 AI로 읽기
       if ($('uProd') && d.product && !$('uProd').value) $('uProd').value = d.product;
       if (CUR || $('uBtn')) setTimeout(() => { AIKIND = 'item'; AIREAD_N = 0; aiNow(); }, 0);
-      if (FIND.noMb && $('aiBox')) $('aiBox').innerHTML = `<div class="warn">📮 AI가 송장에서 사서함 번호를 못 찾았어요 — 검수 완료 때 한 번 더 물어봐요(정말 없을 때만 수강생에게 안내).</div>`;
       return;
     }
     aiFill(d);
-    $('aiBox').innerHTML = (FIND.noMb ? `<div class="warn">📮 AI가 송장에서 사서함 번호를 못 찾았어요 — 검수 완료 때 한 번 더 물어봐요(정말 없을 때만 수강생에게 안내).</div>` : '') + aiHtml(d);
+    $('aiBox').innerHTML = aiHtml(d);
     if ($('uProd') && d.product && !$('uProd').value) $('uProd').value = d.product;
     return;
   }
@@ -705,7 +706,7 @@ async function findRead() {
     h += `<div class="warn">📮 송장에 사서함 번호가 없어요. 받는 분 <b>${esc(d.recvName || '?')}</b> ${esc(d.recvPhone || '')}
       ${cands.length ? '<br>이 수강생 아닌가요? 눌러서 고르세요.' : '<br>명부에서 비슷한 수강생을 못 찾았어요. 아래에서 직접 골라주세요.'}
       ${cands.map(c => `<button type="button" class="btn ghost" style="margin-top:6px" onclick="findPick('${esc(c.mb || c.name)}')"><span class="mb">${esc(c.mb || '번호없음')}</span>${esc(c.name)} <span class="muted">(${esc(c.why)})</span></button>`).join('')}
-      ${FIND.noMb ? '<br><span class="muted">검수 완료 때 "정말 번호가 없나요?" 한 번 더 물어봐요 — [확인]일 때만 수강생에게 안내가 가요.</span>' : ''}</div>`;
+</div>`;
   }
   h += d.lite ? `<div class="muted" style="margin-top:6px">유통기한·개수는 아래에서 상품을 누르면 바로 읽어요.</div>` : aiHtml(d);
   LAST_AI = d.lite ? null : d;

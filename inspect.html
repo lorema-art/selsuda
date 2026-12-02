@@ -85,6 +85,20 @@ function prodMatch(it, q) {                              // 상품명·옵션에
   const w = String(q || '').toLowerCase().replace(/[^0-9a-z가-힣\s]+/g, ' ').split(/\s+/).filter(Boolean); if (!w.length) return false;
   const hay = String((it.product || '') + ' ' + (it.option || '')).toLowerCase().replace(/[^0-9a-z가-힣]+/g, '');
   return w.every(x => hay.includes(x)); }
+// 사서함·이름·닉네임이 먼저, 그다음 상품명·옵션으로 찾은 입고(12-02 루크 "상품명으로도 검색") — 첫 화면·사진찍기 화면 공용
+function searchItems(q) {
+  const all = ALL || [], per = all.filter(it => matchQ(it, q));
+  const exact = per.some(it => String(it.mb || '').toUpperCase() === String(q || '').toUpperCase().replace(/\s+/g, ''));
+  const prod = exact ? [] : all.filter(it => !per.includes(it) && prodMatch(it, q));
+  return { items: per.concat(prod), byProd: prod.length > 0 };
+}
+// 같은 내용이면 다시 안 그리고, 다시 그려도 보던 위치(스크롤) 유지 — 12-02 루크 "AI가 읽고 나서 자꾸 새로고침돼"
+function paint(el, html) {
+  if (!el || el._html === html) return false;
+  const y = window.scrollY; el.innerHTML = html; el._html = html;
+  if (y) window.scrollTo(0, y);
+  return true;
+}
 // ── 수강생 입고 목록 정렬·AI 추천·검색 (11-16 루크) ──
 //  ① 기본은 최신 입고신청이 위로 ② AI가 사진에서 읽은 상품명과 비슷한 입고를 맨 위로(🤖 추천) ③ 목록 안 검색
 function tsOf(it) {
@@ -337,11 +351,7 @@ window.openCode = async function (q) {
   }
   let byProd = false;
   if (ALL) {                                                  // 바로 거르기(서버 안 감)
-    // 사서함·이름·닉네임이 먼저, 그다음 상품명·옵션으로 찾은 입고(12-02 루크 "상품명으로도 검색")
-    const per = ALL.filter(it => matchQ(it, q));
-    const exact = per.some(it => String(it.mb || '').toUpperCase() === q.toUpperCase().replace(/\s+/g, ''));
-    const prod = exact ? [] : ALL.filter(it => !per.includes(it) && prodMatch(it, q));
-    ITEMS = per.concat(prod); byProd = prod.length > 0;
+    const s = searchItems(q); ITEMS = s.items; byProd = s.byProd;
   } else {
     let d; try { d = await call('inspList', { q }); } catch (e) { $('main').innerHTML = `<div class="warn">연결 오류예요.</div>`; return; }
     if (!d.ok) return pinView(d.error);
@@ -362,7 +372,8 @@ window.openCode = async function (q) {
 function photoBlock() {
   return `<label>사진 (수량·유통기한이 보이게)</label>
     <input id="ph" type="file" accept="image/*" capture="environment" multiple class="hidden" onchange="addPhotos(this.files)">
-    <button type="button" class="btn ghost" style="margin-top:0" onclick="camOpen()">📷 사진 찍기 / 추가</button>
+    <button type="button" class="btn ghost" style="margin-top:0" onclick="camFallback()">📷 사진 찍기 / 추가</button>
+    <div style="text-align:right;margin:-4px 0 4px"><button type="button" class="camAlt" style="background:none;border:0;color:#888;font-size:12px;text-decoration:underline;padding:2px" onclick="camOpen()">기본 카메라가 자꾸 꺼지면 → 화면 안 카메라로 찍기</button></div>
     <div class="thumbs" id="thumbs"></div><div id="aiBox"></div>`;
 }
 window.openItem = function (i) {
@@ -504,7 +515,9 @@ function aiReadBody(it) {
 //  → 카메라를 이 페이지 '안'에서 직접 켜서 찍는다. 다른 앱으로 안 넘어가니 페이지가 꺼질 일이 없다.
 //  카메라를 못 켜는 폰(권한 거부·옛 브라우저)은 예전 방식(기본 카메라)으로 자동으로 넘어간다.
 let CAM = null, CAM_N = 0, CAM_BUSY = false;
-window.camFallback = function () { const p = $('ph'); if (p) p.click(); };
+// 12-02 루크 "화면 안 카메라는 딜레이로 사진이 흔들려 → 휴대폰 기본 카메라로": 기본은 다시 폰 카메라 앱.
+//  폰 카메라로 넘어가기 전에 지금까지 찍은 사진·입력을 폰에 보관(페이지가 꺼져도 돌아오면 되살림).
+window.camFallback = function () { clearTimeout(DRAFT_T); try { draftNow(); } catch (_) {} const p = $('ph'); if (p) p.click(); };
 window.camOpen = async function (auto) {
   // auto = 화면이 열리면서 저절로 켜는 경우 — 실패해도 기본 카메라를 억지로 띄우지 않는다(버튼으로 다시 열면 됨)
   if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) return auto ? undefined : camFallback();
@@ -678,7 +691,7 @@ let FIND_PRE = '';   // 사서함 목록에서 [📷 상품 사진…]으로 왔
 window.nextBox = function () { findView(); };
 window.findView = function (pre, noCam) {
   MODE = 'find'; PH = []; FIND = null; CUR = null; aiCancel(); AIKIND = 'find'; AIREAD_N = 0; $('hdrBtn').classList.remove('hidden');
-  if (!noCam) setTimeout(() => { if (MODE === 'find' && !PH.length) camOpen(true); }, 0);   // 화면 열리면 카메라 바로(탭 한 번 줄임)
+  if (!noCam) setTimeout(() => { if (MODE === 'find' && !PH.length) camFallback(); }, 0);   // 화면 열리면 폰 카메라 바로(탭 한 번 줄임 — 버튼을 누른 직후라 폰이 허용)
   FIND_PRE = String(pre || '');
   $('main').innerHTML = `<button class="back" onclick="home()">← 사서함 목록</button>
     <div class="card"><h2>📷 사진부터 찍기</h2>
@@ -733,21 +746,26 @@ window.findPick = function (code) {
   const box = $('findBox'); if (!box) return;
   if (!ALL) { box.innerHTML = `<div class="muted">검수 대기 목록 불러오는 중…</div>`; loadAll().then(() => findPick(code)).catch(() => {}); return; }
   if (code) {
-    CODE = code; ITEMS = prepItems(ALL.filter(it => matchQ(it, code)), (FIND && FIND.product) || '');
+    const s = searchItems(code), byProd = s.byProd;
+    CODE = code; ITEMS = prepItems(s.items, (FIND && FIND.product) || '');
     const kq = $('iq') ? $('iq').value : '';             // 다시 그려도 검색어 유지
-    box.innerHTML = `<h2><span class="mb">${esc(code)}</span>${esc((ITEMS[0] && ITEMS[0].name) || (FIND && FIND.name) || '')} · 검수 대기 ${ITEMS.length}건</h2>` +
-      (!FIND && ITEMS.length > 1 ? `<div class="muted" style="margin:4px 0">📷 위에서 상품 사진을 찍으면 AI가 비슷한 입고를 맨 위로 올려줘요</div>` : '') +
-      listHtml(ITEMS, {}) +
-      (ITEMS.length ? '' : `<div class="card muted">이 사서함은 검수 대기 입고가 없어요. 수강생이 등록을 안 했다면 아래 버튼으로 사진을 보내주세요.</div>`) +
+    const head = byProd ? `🔍 '${esc(code)}'` : `<span class="mb">${esc(code)}</span>${esc((ITEMS[0] && ITEMS[0].name) || (FIND && FIND.name) || '')}`;
+    const drew = paint(box, `<h2>${head} · 검수 대기 ${ITEMS.length}건</h2>` +
+      (byProd ? `<div class="muted" style="margin:4px 0">상품명으로 찾은 입고예요 — 사서함·이름을 꼭 확인하세요</div>` : '') +
+      (!FIND && !byProd && ITEMS.length > 1 ? `<div class="muted" style="margin:4px 0">📷 위에서 상품 사진을 찍으면 AI가 비슷한 입고를 맨 위로 올려줘요</div>` : '') +
+      listHtml(ITEMS, { who: byProd ? 2 : 0 }) +
+      (ITEMS.length ? '' : `<div class="card muted">'${esc(code)}' 검수 대기 입고가 없어요. 수강생이 등록을 안 했다면 아래 버튼으로 사진을 보내주세요.</div>`) +
       `<button class="btn ghost" onclick="unregView()">📦 등록 안 된 물건 → 수강생에게 사진 보내기</button>
-       <button class="btn ghost" onclick="findPick('')">↺ 다른 사서함 고르기</button>`;
-    if (kq && $('iq')) { $('iq').value = kq; filterItems(kq); }
+       <button class="btn ghost" onclick="findPick('')">↺ 다른 사서함 고르기</button>`);
+    if (drew && kq && $('iq')) { $('iq').value = kq; filterItems(kq); }
     return;
   }
-  box.innerHTML = `<div class="card"><label style="margin-top:0">사서함 직접 고르기</label>
-      <div class="row"><input id="fq" placeholder="예: B009, 가050, 이름" autocapitalize="characters" onkeydown="if(event.key==='Enter')findPick(this.value.trim().toUpperCase())">
-      <button class="btn" style="flex:0 0 76px;margin:0" onclick="findPick($('fq').value.trim().toUpperCase())">고르기</button></div></div>` +
-    GROUPS.map(g => `<div class="card item grp" onclick="findPick('${esc(g.mb || g.name)}')"><span><span class="mb">${esc(g.mb || '번호없음')}</span>${esc(g.name)}</span><span class="cnt">${g.n}</span></div>`).join('');
+  const fq0 = $('fq') ? $('fq').value : '';
+  paint(box, `<div class="card"><label style="margin-top:0">사서함 · 이름 · 상품명으로 고르기</label>
+      <div class="row"><input id="fq" placeholder="예: B009, 이름, 샴푸" onkeydown="if(event.key==='Enter')findPick(this.value.trim())">
+      <button class="btn" style="flex:0 0 76px;margin:0" onclick="findPick($('fq').value.trim())">고르기</button></div></div>` +
+    GROUPS.map(g => `<div class="card item grp" onclick="findPick('${esc(g.mb || g.name)}')"><span><span class="mb">${esc(g.mb || '번호없음')}</span>${esc(g.name)}${g.rush ? ` <b style="color:#e65100">⚡당일 ${g.rush}</b>` : ''}</span><span class="cnt">${g.n}</span></div>`).join(''));
+  if (fq0 && $('fq') && !$('fq').value) $('fq').value = fq0;
 };
 
 // ── 미등록 입고 ──

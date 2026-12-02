@@ -894,6 +894,63 @@ function renderShip() {
   if (DL.tab === 'ship') { try { dlInfo(); } catch (_) {} }
 }
 window.dlTab = (t) => { go(t === 'inv' ? 'inv' : 'ship'); };
+// ⚡ 당일 검수 요청(12-02 루크) — PC와 같은 두뇌·규칙: 입고 1건당 5,000원 즉시 차감, 오후 3시 마감, 검수 전 취소 시 환불
+let _mRush = null;
+window.mRush = async () => {
+  sheet(`<h3>⚡ 당일 검수 요청</h3><div class="muted">불러오는 중…</div>`);
+  let d = null;
+  try { d = await dlApi('rushList'); } catch (_) {}
+  if (!d || !d.ok) { sheet(`<h3>⚡ 당일 검수 요청</h3><div class="empty">${esc((d && d.error) || '불러오지 못했어요.')}</div><div class="row"><button class="btn ghost" onclick="closeSheet(true)">닫기</button></div>`); return; }
+  _mRush = d;
+  const fee = Number(d.fee || 5000), cut = Number(d.cutoffH || 15) - 12, items = d.items || [];
+  let h = `<h3>⚡ 당일 검수 요청</h3>
+    <div class="noticeBox" style="margin-bottom:10px">오늘 꼭 검수가 필요한 입고를 고르면 <b>오늘 안에 먼저 검수</b>해 드려요.<br>
+    · 수수료 <b>입고 1건(박스)당 ${fee.toLocaleString()}원</b> — 신청 때 선불 잔액에서 바로 빠져요<br>
+    · <b>오후 ${cut}시 마감</b> (이후엔 내일 0시부터 신청)<br>· 검수 전 취소하면 바로 환불돼요</div>
+    <div class="muted" style="margin-bottom:8px">선불 잔액 <b>${Number(d.balance || 0).toLocaleString()}원</b>${d.open ? '' : ' · <b style="color:#c62828">오늘 신청은 마감됐어요</b>'}</div>
+    <div class="sec">📦 검수 전 입고 (${items.length}건)</div>`;
+  h += items.length ? items.map((x, i) => `<label class="card" style="display:flex;gap:10px;align-items:flex-start;margin-bottom:8px;${x.requested ? 'opacity:.6' : ''}">
+      <input type="checkbox" class="mRushChk" value="${i}" ${x.requested || !d.open ? 'disabled' : ''} onchange="mRushSum()" style="width:20px;height:20px;margin-top:2px;flex:none">
+      <div><b>${esc(x.product)}</b>${x.option ? ' · ' + esc(x.option) : ''} <span class="muted">${x.qty}개</span>${x.ret ? ' <span class="muted">(반품 회수)</span>' : ''}
+      ${x.requested ? `<b style="color:#e65100"> · ⚡ ${esc(x.requested)}</b>` : ''}
+      <div class="muted" style="font-size:12px">입고 등록 ${esc(fmtDT(x.inAt))}${x.site ? ' · ' + esc(x.site) : ''}</div></div></label>`).join('')
+    : `<div class="empty">검수 기다리는 입고가 없어요.</div>`;
+  if (d.open && items.some(x => !x.requested)) h += `<div class="row"><button class="btn" id="mRushBtn" onclick="mRushSend()" disabled>⚡ 당일 검수 신청</button></div>`;
+  if ((d.reqs || []).length) {
+    h += `<div class="sec">📋 내 당일 검수 신청 (최근 30일)</div>` + d.reqs.map(x => `<div class="card" style="margin-bottom:8px">
+      <b>${esc(x.product)}</b>${x.option ? ' · ' + esc(x.option) : ''} <span class="muted">${x.qty}개</span>
+      · <b style="color:${x.status === '신청' ? '#e65100' : x.status === '검수완료' ? '#2e7d32' : '#888'}">${esc(x.status)}</b>
+      <div class="muted" style="font-size:12px">신청 ${esc(fmtDT(x.at))} · ${Number(x.fee || 0).toLocaleString()}원${x.doneAt ? ' · 처리 ' + esc(fmtDT(x.doneAt)) : ''}</div>
+      ${x.canCancel ? `<div class="row" style="margin-top:6px"><button class="btn mini ghost" onclick="mRushCancel('${esc(x.id)}')">신청 취소 (환불)</button></div>` : ''}</div>`).join('');
+  }
+  h += `<div class="row"><button class="btn ghost" onclick="closeSheet(true)">닫기</button></div>`;
+  sheet(h, true);
+};
+window.mRushSum = () => {
+  const n = document.querySelectorAll('.mRushChk:checked').length, fee = Number((_mRush && _mRush.fee) || 5000), b = $('mRushBtn');
+  if (b) { b.disabled = !n; b.textContent = n ? `⚡ ${n}건 신청 (${(n * fee).toLocaleString()}원)` : '⚡ 당일 검수 신청'; }
+};
+window.mRushSend = async () => {
+  const picks = Array.from(document.querySelectorAll('.mRushChk:checked')).map(c => _mRush.items[Number(c.value)]).filter(Boolean);
+  if (!picks.length) return;
+  const fee = Number(_mRush.fee || 5000), total = picks.length * fee;
+  if (!confirm(`⚡ 당일 검수 신청\n\n${picks.map(x => '· ' + x.product + (x.option ? ' · ' + x.option : '') + ' ' + x.qty + '개').join('\n')}\n\n수수료 ${picks.length}건 × ${fee.toLocaleString()}원 = ${total.toLocaleString()}원이 선불 잔액에서 바로 빠져요.\n신청할까요?`)) return;
+  const b = $('mRushBtn'); if (b) { b.disabled = true; b.textContent = '신청 중…'; }
+  let d = null;
+  try { d = await dlApi('rushApply', { items: picks.map(x => ({ inAt: x.inAt, product: x.product, option: x.option })) }); } catch (_) {}
+  if (d && d.ok) { toast(`당일 검수 ${d.n}건 신청 (${Number(d.fee).toLocaleString()}원 차감)`); mRush(); return; }
+  alert((d && d.error) || '신청하지 못했어요. 잠시 후 다시 해주세요.');
+  if (d && d.lowBalance) { closeSheet(true); try { openRecharge(); } catch (_) {} return; }
+  mRush();
+};
+window.mRushCancel = async (id) => {
+  if (!confirm('이 당일 검수 신청을 취소할까요?\n수수료는 바로 환불돼요.')) return;
+  let d = null;
+  try { d = await dlApi('rushCancel', { id }); } catch (_) {}
+  if (d && d.ok) toast(`취소했어요 (${Number(d.refund || 0).toLocaleString()}원 환불)`);
+  else alert((d && d.error) || '취소하지 못했어요.');
+  mRush();
+};
 function isDlTab() { return cur === 'ship' || cur === 'inv'; }   // 재고·배송은 같은 화면 코드(DL)를 같이 쓴다
 window.mDlFresh = () => { const n = window._mDlNext; if (!n) return; _mDlDirty = false; mDlApply(n.inv, n.ship, n.bal); renderShip(); };
 
@@ -1731,6 +1788,7 @@ function paneShip() {
   } else {
     h += `<div class="empty">배송요청할 수 있는 재고가 없어요.</div>`;
   }
+  h += `<button class="btn ghost" style="width:100%;margin:10px 0 0" onclick="mRush()">⚡ 당일 검수 요청 <span class="muted" style="font-weight:400">(1건 5,000원 · 오후 3시 마감)</span></button>`;
   h += `<div class="sec">📋 내 배송요청</div>`;
   if (DL.ship.length) {
     const cnt = (st) => DL.ship.filter(s => dlShipIs(s, st)).length;
@@ -3197,11 +3255,12 @@ window.mGuide = function () {
     ${sec('④ 🚚 고객에게 보내기 — 배송요청 · 반품', `
       <ol><li>주문이 오면 <b>배송요청</b>에 상품과 받는 분 주소를 넣어요.</li>
       <li>물류담당자가 발송하면 <b>운송장 번호</b>가 생겨요.</li>
+      <li>오늘 꼭 보내야 하는 입고는 배송요청의 <b>⚡ 당일 검수 요청</b>으로 먼저 검수를 신청하세요(1건 5,000원 · 오후 3시 마감 · 검수 전 취소 시 환불).</li>
       <li>택배비는 잔액에서 자동으로 빠져요. <b>같은 분에게 한 번에 보내면 택배비는 한 번만</b>.</li></ol>
       <b>고객이 반품하면</b> 배송요청의 <b>↩️ 반품 접수</b>로 알려 주세요. 도착하면 재고로 돌아가요(반품 배송비 차감). 상품 상태에 문제가 있으면 사진과 안내를 보내 드려요 → <b>📮 물류 문의</b>로 처리 방법을 알려 주세요.
       <br>${go2('ship', '🚚 배송요청')}`)}
     ${sec('⑤ 💳 선불잔액 · 충전', `
-      <ul><li>빠지는 것: <b>택배비 · 반품 배송비 · 구매대행 · 공동구매 · 주소지 AI 확인</b></li>
+      <ul><li>빠지는 것: <b>택배비 · 반품 배송비 · 당일 검수 · 구매대행 · 공동구매 · 주소지 AI 확인</b></li>
       <li>홈의 <b>💳 선불 충전</b> → 결제하면 잠시 뒤 <b>자동으로</b> 잔액에 들어와요.</li>
       <li>잔액이 모자라면 안내가 떠요. 충전하면 바로 풀려요.</li></ul>`)}
     ${sec('⑥ 🛒 구매대행 · 🤝 공동구매 · 💸 매입요청', `

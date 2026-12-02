@@ -886,6 +886,8 @@ function renderShip() {
         <span><b>${Math.abs(b).toLocaleString()}원</b>
         <button class="btn mini ghost" style="margin-left:8px" onclick="mBalHist()">내역</button><button class="btn mini" style="margin-left:6px" onclick="openRecharge()">충전</button></span></div>`;
   }
+  // ⚡ 12-03 루크: 당일 검수 요청은 배송요청 맨 위(잔액 바로 아래)
+  if (DL.tab !== 'inv') h += `<button class="btn" style="width:100%;margin:0 0 12px;background:#e65100" onclick="mRush()">⚡ 당일 검수 요청 <span style="font-weight:400;font-size:12px;opacity:.9">(1건 5,000원 · 오후 3시 마감)</span></button>`;
   if (DL.notice) h += `<div class="noticeBox" style="margin-bottom:12px">${nl2br(DL.notice)}</div>`;
   h += `<button class="btn ghost" style="width:100%;margin:0 0 12px" onclick="mpInquiry()">💬 물류담당자에게 문의</button>`;
   h = `<div class="sec" style="margin-top:2px">${DL.tab === 'inv' ? '📦 재고관리' : '🚚 배송요청'}</div>` + h;   // 11-03 메뉴 분리: 토글 대신 제목
@@ -896,18 +898,43 @@ function renderShip() {
 window.dlTab = (t) => { go(t === 'inv' ? 'inv' : 'ship'); };
 // ⚡ 당일 검수 요청(12-02 루크) — PC와 같은 두뇌·규칙: 입고 1건당 5,000원 즉시 차감, 오후 3시 마감, 검수 전 취소 시 환불
 let _mRush = null;
+// 속도(12-03 루크 "켜지는데 너무 느려"): 배송 화면이 이미 받아 둔 입고 기록(DL.hist)·잔액으로 바로 그리고,
+//  두뇌엔 '내 신청 목록'만 가볍게 물어 뒤에서 채운다(신청 때 두뇌가 다시 검사하므로 안전).
+const mRushKey = (x) => [String(x.inAt || '').trim(), String(x.product || '').replace(/\s+/g, ''), String(x.option || '').replace(/\s+/g, '')].join('|');
+function mRushLocal() {
+  const items = (DL.hist || []).filter(h => h.product && String(h.gubun || '').indexOf('출') < 0 && !/반품|취소/.test(String(h.gubun || '')) && !String(h.inspect || '').trim())
+    .map(h => ({ inAt: h.at, product: h.product, option: h.option || '', qty: h.packs != null && h.packs !== '' ? h.packs : h.qty, site: h.site || '', ret: String(h.memo || '').indexOf('반품 회수(') === 0, requested: '' }));
+  items.sort((a, b) => String(b.inAt).localeCompare(String(a.inAt)));
+  const kstH = new Date(Date.now() + 9 * 3600e3).getUTCHours();
+  return { ok: true, fee: 5000, cutoffH: 15, open: kstH < 15, items, reqs: null, balance: DL.bal ? Number(DL.bal.balance || 0) : null, local: true };
+}
+let _mRushSeq = 0;
 window.mRush = async () => {
-  sheet(`<h3>⚡ 당일 검수 요청</h3><div class="muted">불러오는 중…</div>`);
+  const seq = ++_mRushSeq, loc = mRushLocal();
+  if (loc.items.length || loc.balance != null) { _mRush = loc; mRushDraw(loc); }
+  else { _mRush = null; sheet(`<h3 id="mRushLoad">⚡ 당일 검수 요청</h3><div class="muted">불러오는 중…</div>`); }
   let d = null;
-  try { d = await dlApi('rushList'); } catch (_) {}
-  if (!d || !d.ok) { sheet(`<h3>⚡ 당일 검수 요청</h3><div class="empty">${esc((d && d.error) || '불러오지 못했어요.')}</div><div class="row"><button class="btn ghost" onclick="closeSheet(true)">닫기</button></div>`); return; }
-  _mRush = d;
+  try { d = await dlApi('rushList', { lite: 1 }); } catch (_) {}
+  if (seq !== _mRushSeq || $('sheet').classList.contains('hidden') || !($('mRushHead') || $('mRushLoad'))) return;   // 창을 닫았으면 그만
+  if (!d || !d.ok) {
+    if (_mRush && _mRush.local) { const w = $('mRushWait'); if (w) w.textContent = '⚠ 신청 내역을 못 불러왔어요. 잠시 뒤 다시 열어주세요.'; return; }
+    sheet(`<h3>⚡ 당일 검수 요청</h3><div class="empty">${esc((d && d.error) || '불러오지 못했어요.')}</div><div class="row"><button class="btn ghost" onclick="closeSheet(true)">닫기</button></div>`); return;
+  }
+  if (d.lite) {
+    const st = {}; (d.reqKeys || []).forEach(k => { st[mRushKey(k)] = k.status; });
+    d.items = loc.items.map(x => Object.assign({}, x, { requested: st[mRushKey(x)] || '' }));
+    if (d.balance == null) d.balance = loc.balance;
+  }
+  const keep = new Set(Array.from(document.querySelectorAll('.mRushChk:checked')).map(c => _mRush && _mRush.items[Number(c.value)] ? mRushKey(_mRush.items[Number(c.value)]) : ''));
+  _mRush = d; mRushDraw(d, keep);
+};
+function mRushDraw(d, keep) {
   const fee = Number(d.fee || 5000), cut = Number(d.cutoffH || 15) - 12, items = d.items || [];
-  let h = `<h3>⚡ 당일 검수 요청</h3>
+  let h = `<h3 id="mRushHead">⚡ 당일 검수 요청</h3>
     <div class="noticeBox" style="margin-bottom:10px">오늘 꼭 검수가 필요한 입고를 고르면 <b>오늘 안에 먼저 검수</b>해 드려요.<br>
     · 수수료 <b>입고 1건(박스)당 ${fee.toLocaleString()}원</b> — 신청 때 선불 잔액에서 바로 빠져요<br>
     · <b>오후 ${cut}시 마감</b> (이후엔 내일 0시부터 신청)<br>· 검수 전 취소하면 바로 환불돼요</div>
-    <div class="muted" style="margin-bottom:8px">선불 잔액 <b>${Number(d.balance || 0).toLocaleString()}원</b>${d.open ? '' : ' · <b style="color:#c62828">오늘 신청은 마감됐어요</b>'}</div>
+    <div class="muted" style="margin-bottom:8px">${d.balance != null ? `선불 잔액 <b>${Number(d.balance || 0).toLocaleString()}원</b>` : ''}${d.open ? '' : ' · <b style="color:#c62828">오늘 신청은 마감됐어요</b>'}</div>
     <div class="sec">📦 검수 전 입고 (${items.length}건)</div>`;
   h += items.length ? items.map((x, i) => `<label class="card" style="display:flex;gap:10px;align-items:flex-start;margin-bottom:8px;${x.requested ? 'opacity:.6' : ''}">
       <input type="checkbox" class="mRushChk" value="${i}" ${x.requested || !d.open ? 'disabled' : ''} onchange="mRushSum()" style="width:20px;height:20px;margin-top:2px;flex:none">
@@ -916,6 +943,7 @@ window.mRush = async () => {
       <div class="muted" style="font-size:12px">입고 등록 ${esc(fmtDT(x.inAt))}${x.site ? ' · ' + esc(x.site) : ''}</div></div></label>`).join('')
     : `<div class="empty">검수 기다리는 입고가 없어요.</div>`;
   if (d.open && items.some(x => !x.requested)) h += `<div class="row"><button class="btn" id="mRushBtn" onclick="mRushSend()" disabled>⚡ 당일 검수 신청</button></div>`;
+  if (!d.reqs) h += `<div id="mRushWait" class="muted" style="margin:8px 0">🔄 내 신청 내역 확인 중… (먼저 골라 두셔도 돼요)</div>`;
   if ((d.reqs || []).length) {
     h += `<div class="sec">📋 내 당일 검수 신청 (최근 30일)</div>` + d.reqs.map(x => `<div class="card" style="margin-bottom:8px">
       <b>${esc(x.product)}</b>${x.option ? ' · ' + esc(x.option) : ''} <span class="muted">${x.qty}개</span>
@@ -925,7 +953,8 @@ window.mRush = async () => {
   }
   h += `<div class="row"><button class="btn ghost" onclick="closeSheet(true)">닫기</button></div>`;
   sheet(h, true);
-};
+  if (keep && keep.size) { document.querySelectorAll('.mRushChk').forEach(c => { const x = d.items[Number(c.value)]; if (x && !c.disabled && keep.has(mRushKey(x))) c.checked = true; }); mRushSum(); }
+}
 window.mRushSum = () => {
   const n = document.querySelectorAll('.mRushChk:checked').length, fee = Number((_mRush && _mRush.fee) || 5000), b = $('mRushBtn');
   if (b) { b.disabled = !n; b.textContent = n ? `⚡ ${n}건 신청 (${(n * fee).toLocaleString()}원)` : '⚡ 당일 검수 신청'; }
@@ -938,7 +967,7 @@ window.mRushSend = async () => {
   const b = $('mRushBtn'); if (b) { b.disabled = true; b.textContent = '신청 중…'; }
   let d = null;
   try { d = await dlApi('rushApply', { items: picks.map(x => ({ inAt: x.inAt, product: x.product, option: x.option })) }); } catch (_) {}
-  if (d && d.ok) { toast(`당일 검수 ${d.n}건 신청 (${Number(d.fee).toLocaleString()}원 차감)`); mRush(); return; }
+  if (d && d.ok) { toast(`당일 검수 ${d.n}건 신청 (${Number(d.fee).toLocaleString()}원 차감)`); if (DL.bal && d.balance != null) DL.bal.balance = d.balance; mRush(); return; }
   alert((d && d.error) || '신청하지 못했어요. 잠시 후 다시 해주세요.');
   if (d && d.lowBalance) { closeSheet(true); try { openRecharge(); } catch (_) {} return; }
   mRush();
@@ -947,7 +976,7 @@ window.mRushCancel = async (id) => {
   if (!confirm('이 당일 검수 신청을 취소할까요?\n수수료는 바로 환불돼요.')) return;
   let d = null;
   try { d = await dlApi('rushCancel', { id }); } catch (_) {}
-  if (d && d.ok) toast(`취소했어요 (${Number(d.refund || 0).toLocaleString()}원 환불)`);
+  if (d && d.ok) { toast(`취소했어요 (${Number(d.refund || 0).toLocaleString()}원 환불)`); if (DL.bal) DL.bal.balance = Number(DL.bal.balance || 0) + Number(d.refund || 0); }
   else alert((d && d.error) || '취소하지 못했어요.');
   mRush();
 };
@@ -1788,7 +1817,6 @@ function paneShip() {
   } else {
     h += `<div class="empty">배송요청할 수 있는 재고가 없어요.</div>`;
   }
-  h += `<button class="btn ghost" style="width:100%;margin:10px 0 0" onclick="mRush()">⚡ 당일 검수 요청 <span class="muted" style="font-weight:400">(1건 5,000원 · 오후 3시 마감)</span></button>`;
   h += `<div class="sec">📋 내 배송요청</div>`;
   if (DL.ship.length) {
     const cnt = (st) => DL.ship.filter(s => dlShipIs(s, st)).length;

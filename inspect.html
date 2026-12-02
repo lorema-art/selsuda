@@ -81,6 +81,10 @@ let PIN = store.get('insp_pin'), AI = true, GROUPS = [], ITEMS = [], CODE = '', 
 let ALL = null, MODE = '', FIND = null;
 function matchQ(it, q) { q = String(q || '').toUpperCase().replace(/\s+/g, ''); const code = String(it.mb || '').toUpperCase();
   return code === q || (code + '|' + it.name + '|' + it.nick).toUpperCase().replace(/\s+/g, '').indexOf(q) >= 0; }
+function prodMatch(it, q) {                              // 상품명·옵션에 검색 단어가 모두 들어 있으면(띄어쓰기·대소문자 무시)
+  const w = String(q || '').toLowerCase().replace(/[^0-9a-z가-힣\s]+/g, ' ').split(/\s+/).filter(Boolean); if (!w.length) return false;
+  const hay = String((it.product || '') + ' ' + (it.option || '')).toLowerCase().replace(/[^0-9a-z가-힣]+/g, '');
+  return w.every(x => hay.includes(x)); }
 // ── 수강생 입고 목록 정렬·AI 추천·검색 (11-16 루크) ──
 //  ① 기본은 최신 입고신청이 위로 ② AI가 사진에서 읽은 상품명과 비슷한 입고를 맨 위로(🤖 추천) ③ 목록 안 검색
 function tsOf(it) {
@@ -102,7 +106,7 @@ function simP(a, b) {                                    // 0~1: 글자 두 개�
 }
 function prepItems(list, aiProd) {                       // ITEMS 자체를 정렬(openItem 이 번호로 집으므로)
   list.forEach(it => { it._ts = tsOf(it); it._sim = aiProd ? simP(aiProd, it.product + ' ' + (it.option || '')) : 0; it._rec = false; });
-  list.sort((x, y) => (y._ts - x._ts) || ((y.row || 0) - (x.row || 0)));
+  list.sort((x, y) => ((y.rush ? 1 : 0) - (x.rush ? 1 : 0)) || (y._ts - x._ts) || ((y.row || 0) - (x.row || 0)));   // ⚡ 당일검수 먼저
   if (aiProd) {
     const rec = list.filter(it => it._sim >= 0.3).sort((x, y) => y._sim - x._sim).slice(0, 3);
     rec.forEach(it => { it._rec = true; });
@@ -117,8 +121,9 @@ function listHtml(list, opt) {
   return search + (recN ? `<div class="muted" style="margin:4px 0">🤖 사진 속 상품과 비슷한 입고를 맨 위에 올렸어요 · 나머지는 최신 신청순</div>` : (list.length > 1 ? `<div class="muted" style="margin:4px 0">최신 입고신청이 위에 있어요</div>` : '')) +
     list.map((it, i) => `<div class="card item" data-hay="${esc(normP(it.product + ' ' + (it.option || '') + ' ' + (it.memo || '')))}" onclick="openItem(${i})"${it._rec ? ' style="border:2px solid #7c4dff"' : ''}>
       ${it._rec ? `<div style="font-size:12px;color:#7c4dff;font-weight:700">🤖 AI 추천 — 사진 속 상품과 비슷해요</div>` : ''}
+      ${it.rush ? `<div style="font-size:12px;color:#e65100;font-weight:700">⚡ 당일 검수 요청 — 오늘 안에 검수해 주세요</div>` : ''}
       <b>${esc(it.product)}${it.option ? ' · ' + esc(it.option) : ''}</b>
-      <span class="muted">등록 ${it.qty}개 · ${esc(String(it.at).slice(5, 16))}${opt.who && it.mb && list.some(x => x.mb !== it.mb) ? ' · ' + esc(it.mb + ' ' + it.name) : ''}</span>
+      <span class="muted">등록 ${it.qty}개 · ${esc(String(it.at).slice(5, 16))}${opt.who === 2 ? ' · <b>' + esc((it.mb || '번호없음') + ' ' + it.name) + '</b>' : opt.who && it.mb && list.some(x => x.mb !== it.mb) ? ' · ' + esc(it.mb + ' ' + it.name) : ''}</span>
       ${opt.memo && it.memo ? `<div class="muted">📝 ${esc(it.memo)}</div>` : ''}
       ${it.ret ? `<div class="warn" style="background:#e3f2fd;color:#0d47a1">↩ 반품 회수 입고${opt.memo ? ' — 고객에게서 돌아온 물건이에요. 상태(개봉·파손·구성품)를 확인해 주세요' : ''}</div>` : ''}
       ${it.dup ? `<div class="warn">⚠ 같은 상품 입고가 또 있어요: ${esc(it.dup)}${opt.memo ? ' — 두 번 등록한 건 아닌지 확인' : ''}</div>` : ''}</div>`).join('') +
@@ -132,8 +137,8 @@ window.filterItems = function (q) {
   });
   const none = $('iqNone'); if (none) none.classList.toggle('hidden', n > 0);
 };
-function groupsOf(list) { const g = {}; list.forEach(it => { const k = it.mb || ('(' + it.name + ')'); g[k] = g[k] || { mb: it.mb, name: it.name, n: 0 }; g[k].n++; });
-  return Object.values(g).sort((a, b) => String(a.mb || 'zz').localeCompare(String(b.mb || 'zz'))); }
+function groupsOf(list) { const g = {}; list.forEach(it => { const k = it.mb || ('(' + it.name + ')'); g[k] = g[k] || { mb: it.mb, name: it.name, n: 0, rush: 0 }; g[k].n++; if (it.rush) g[k].rush++; });
+  return Object.values(g).sort((a, b) => ((b.rush ? 1 : 0) - (a.rush ? 1 : 0)) || String(a.mb || 'zz').localeCompare(String(b.mb || 'zz'))); }   // ⚡ 당일검수 신청 사서함 먼저(12-02)
 // 속도(11-09 2차): 지난번 목록을 폰에 기억해 두고 열자마자 보여준 뒤, 뒤에서 새 목록으로 바꾼다
 (function () { try { const c = JSON.parse(store.get('insp_all') || 'null'); if (c && Date.now() - c.t < 12 * 3600e3) { ALL = c.items || []; GROUPS = groupsOf(ALL); if (c.ai === false) AI = false; } } catch (_) {} })();
 let LOADING = null;
@@ -212,8 +217,8 @@ window.savePin = function () { PIN = $('pin').value.trim(); if (!PIN) return; st
 window.home = async function () {
   if (!PIN) return pinView();
   CODE = ''; CUR = null; MODE = ''; PH = []; aiCancel(); $('hdrBtn').classList.add('hidden'); draftSave();
-  $('main').innerHTML = `<div class="card"><label style="margin-top:0">사서함 코드 · 이름으로 찾기</label>
-    <div class="row"><input id="q" placeholder="예: B009, 가050, 김효현" autocapitalize="characters" onkeydown="if(event.key==='Enter')openCode(this.value)"><button class="btn" style="flex:0 0 76px;margin:0" onclick="openCode($('q').value)">찾기</button></div>
+  $('main').innerHTML = `<div class="card"><label style="margin-top:0">사서함 코드 · 이름 · 상품명으로 찾기</label>
+    <div class="row"><input id="q" placeholder="예: B009, 김효현, 샴푸" onkeydown="if(event.key==='Enter')openCode(this.value)"><button class="btn" style="flex:0 0 76px;margin:0" onclick="openCode($('q').value)">찾기</button></div>
     <p class="muted" style="margin:8px 0 0">택배 운송장 상품명 앞 [코드]를 넣으세요.</p>
     <button class="btn pink" onclick="findView()">📷 사진부터 찍기 (사서함 자동 찾기)</button>
     <button class="btn ghost" onclick="reportView()">📋 오늘 검수 점검 (빠진 것 찾기)</button>
@@ -222,7 +227,7 @@ window.home = async function () {
   const draw = (fresh) => {
     const g = $('grp'); if (!g || MODE || CODE) return;          // 다른 화면으로 갔으면 안 그림
     g.innerHTML = `<h2>검수 대기 ${GROUPS.reduce((a, x) => a + x.n, 0)}건 · ${GROUPS.length}명${fresh ? '' : ' <span class="muted">(새로 고치는 중…)</span>'}</h2>` + (GROUPS.length ? GROUPS.map(x =>
-      `<div class="card item grp" onclick="openCode('${esc(x.mb || x.name)}')"><span><span class="mb">${esc(x.mb || '번호없음')}</span>${esc(x.name)}</span><span class="cnt">${x.n}</span></div>`).join('')
+      `<div class="card item grp" onclick="openCode('${esc(x.mb || x.name)}')"><span><span class="mb">${esc(x.mb || '번호없음')}</span>${esc(x.name)}${x.rush ? ` <b style="color:#e65100">⚡당일 ${x.rush}</b>` : ''}</span><span class="cnt">${x.n}</span></div>`).join('')
       : `<div class="card muted">검수 대기 중인 입고가 없어요 🎉</div>`);
   };
   if (ALL) draw(false);                                         // 지난번 목록을 바로 보여주고
@@ -326,19 +331,29 @@ window.returnDone = async function (send) {
 window.openCode = async function (q) {
   q = String(q || '').trim(); if (!q) return;
   CODE = q; $('hdrBtn').classList.remove('hidden');
-  if (ALL) ITEMS = ALL.filter(it => matchQ(it, q));          // 바로 거르기(서버 안 감)
-  else {
+  if (!ALL) {                                                 // 상품명 검색도 되게 — 전체 대기 목록을 먼저 받는다
     $('main').innerHTML = `<div class="muted">불러오는 중…</div>`;
+    try { const d0 = await loadAll(); if (!d0.ok) return pinView(d0.error); } catch (_) {}
+  }
+  let byProd = false;
+  if (ALL) {                                                  // 바로 거르기(서버 안 감)
+    // 사서함·이름·닉네임이 먼저, 그다음 상품명·옵션으로 찾은 입고(12-02 루크 "상품명으로도 검색")
+    const per = ALL.filter(it => matchQ(it, q));
+    const exact = per.some(it => String(it.mb || '').toUpperCase() === q.toUpperCase().replace(/\s+/g, ''));
+    const prod = exact ? [] : ALL.filter(it => !per.includes(it) && prodMatch(it, q));
+    ITEMS = per.concat(prod); byProd = prod.length > 0;
+  } else {
     let d; try { d = await call('inspList', { q }); } catch (e) { $('main').innerHTML = `<div class="warn">연결 오류예요.</div>`; return; }
     if (!d.ok) return pinView(d.error);
     AI = !!d.aiReady; ITEMS = d.items || [];
   }
   ITEMS = prepItems(ITEMS, '');
-  const who = ITEMS[0] ? `<span class="mb">${esc(ITEMS[0].mb || '')}</span>${esc(ITEMS[0].name)}` : esc(q);
+  const who = byProd ? `🔍 '${esc(q)}'` : ITEMS[0] ? `<span class="mb">${esc(ITEMS[0].mb || '')}</span>${esc(ITEMS[0].name)}` : esc(q);
   $('main').innerHTML = `<button class="back" onclick="home()">← 사서함 목록</button>
     <button class="btn pink" style="margin:0 0 10px" onclick="nextBox()">📷 다음 박스 찍기 (사서함 자동 찾기)</button><h2>${who} · 검수 대기 ${ITEMS.length}건</h2>` +
-    (ITEMS.length > 1 ? `<button class="btn pink" style="margin:4px 0" onclick="findView('${esc(ITEMS[0].mb || q)}')">📷 상품 사진 찍으면 AI가 비슷한 입고를 맨 위로</button>` : '') +
-    (ITEMS.length ? listHtml(ITEMS, { who: 1, memo: 1 })
+    (byProd ? `<div class="muted" style="margin:4px 0">상품명으로 찾은 입고예요 — 사서함·이름을 꼭 확인하세요</div>` : '') +
+    (ITEMS.length > 1 && !byProd ? `<button class="btn pink" style="margin:4px 0" onclick="findView('${esc(ITEMS[0].mb || q)}')">📷 상품 사진 찍으면 AI가 비슷한 입고를 맨 위로</button>` : '') +
+    (ITEMS.length ? listHtml(ITEMS, { who: byProd ? 2 : 1, memo: 1 })
       : `<div class="card muted">'${esc(q)}' 검수 대기 입고가 없어요.</div>`) +
     `<button class="btn ghost" onclick="unregView()">📦 등록 안 된 물건 → 수강생에게 사진 보내기</button>`;
 };

@@ -1787,10 +1787,10 @@ function paneInv() {
             ? `<button class="btn ghost sm" onclick="cancelInb(${hi})">입고 취소</button>`
             : (x.cancelWhy ? `<span class="lock">🔒 ${esc(String(x.cancelWhy).split('\n')[0])}</span>` : ''))
         : '';
-      return `<div class="item" data-s="${invKey(x.product, x.option, x.gubun, x.memo, x.site, x.price, x.expiry, x.at)}"><div class="h">
+      return `<div class="item" data-s="${invKey(x.product, x.option, x.gubun, x.memo, x.site, x.price, x.expiry, x.at, x.waybill)}"><div class="h">
           <span class="t">${esc(plainName(x.product))}</span>
           <span class="pill ${ret ? 'ret' : (out ? 'wait' : 'done')}">${esc(x.gubun || '')} ${ret ? '' : (out ? '-' : '+')}${x.qty}</span>
-        </div><div class="m">${esc(fmtDT(x.at))}${pk > 1 && pks ? ` · 📦 ${pk}개입 × ${pks} = ${pk * pks}개` : ''}</div>${cancel ? `<div class="act">${cancel}</div>` : ''}</div>`;
+        </div><div class="m">${esc(fmtDT(x.at))}${pk > 1 && pks ? ` · 📦 ${pk}개입 × ${pks} = ${pk * pks}개` : ''}${x.waybill ? ` · 🚚 입고송장 ${esc(x.waybill)}` : ''}</div>${cancel ? `<div class="act">${cancel}</div>` : ''}</div>`;
     }).join('') + `<div id="invNone2" class="empty" style="display:none">검색과 일치하는 내역이 없어요.</div></div>`;
   }
   return h;

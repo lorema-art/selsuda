@@ -50,6 +50,12 @@
   .camBar .shutter:active { background:#ddd; }
   .camFlash { position:fixed; inset:0; background:#fff; opacity:0; pointer-events:none; z-index:31; transition:opacity .15s; }
   .camAlt { color:#bbb; background:none; border:0; font-size:13px; padding:6px; text-decoration:underline; }
+  /* 12-03 루크 "사진이 또 새로고침돼": 화면 맨 위에서 아래로 쓸면 크롬이 페이지를 새로고침(당겨서 새로고침) → 막는다 */
+  html, body { overscroll-behavior-y: none; }
+  /* 12-03 루크 "잘못 찍은 사진 지우게": 사진마다 ✕ */
+  .th { position:relative; display:inline-block; }
+  .th .x { position:absolute; top:-7px; right:-7px; width:28px; height:28px; border-radius:50%; background:#e03131; color:#fff; border:2px solid #fff; font-weight:800; font-size:15px; line-height:1; padding:0; box-shadow:0 1px 3px rgba(0,0,0,.35); }
+  .camThumbs { padding-top:12px; } .camThumbs .th { flex:none; }
 </style>
 </head>
 <body>
@@ -372,8 +378,8 @@ window.openCode = async function (q) {
 function photoBlock() {
   return `<label>사진 (수량·유통기한이 보이게)</label>
     <input id="ph" type="file" accept="image/*" capture="environment" multiple class="hidden" onchange="addPhotos(this.files)">
-    <button type="button" class="btn ghost" style="margin-top:0" onclick="camFallback()">📷 사진 찍기 / 추가</button>
-    <div style="text-align:right;margin:-4px 0 4px"><button type="button" class="camAlt" style="background:none;border:0;color:#888;font-size:12px;text-decoration:underline;padding:2px" onclick="camOpen()">기본 카메라가 자꾸 꺼지면 → 화면 안 카메라로 찍기</button></div>
+    <button type="button" class="btn ghost" style="margin-top:0" onclick="camOpen()">📷 사진 찍기 / 추가</button>
+    <div style="text-align:right;margin:-4px 0 4px"><button type="button" class="camAlt" style="background:none;border:0;color:#888;font-size:12px;text-decoration:underline;padding:2px" onclick="camFallback()">휴대폰 기본 카메라로 찍기 (화면이 다시 열릴 수 있음)</button></div>
     <div class="thumbs" id="thumbs"></div><div id="aiBox"></div>`;
 }
 window.openItem = function (i) {
@@ -400,7 +406,7 @@ window.openItem = function (i) {
       <button type="button" class="btn ghost" onclick="issueSend('wrong')">🔀 등록 상품과 다른 제품이 도착</button>
     </div>`;
   if (keep) {                                                // 📷 사진부터 찍은 경우: 사진·AI 값 이어받기
-    $('thumbs').innerHTML = PH.map(p => `<img src="${p.big}">`).join('');
+    drawThumbs();
     // ⚡ 11-18: 사서함 찾기는 빠른 AI(lite)라 유통기한·개수를 안 읽었다 → 상품을 고른 지금 정확한 AI로 바로 읽기
     if (FIND && FIND.lite) { AIKIND = 'item'; AIREAD_N = 0; LAST_AI = null; aiNow(); }
     else if (FIND) { aiFill(FIND); $('aiBox').innerHTML = aiHtml(FIND); }
@@ -495,10 +501,28 @@ window.aiNow = async function () {
   try { if (AIKIND === 'find') await findRead(); else await itemRead(); }
   finally { AIRUN = false; if (PH.length && PH.length !== AIREAD_N && $('aiBox')) aiSchedule(); }
 };
+// 🗑 12-03 루크 "잘못 찍은 사진 지울 수 있게": 사진마다 ✕ (검수 화면·화면 안 카메라 둘 다)
+function drawThumbs() {
+  const h = PH.map((p, i) => `<span class="th"><img src="${p.big}"><button type="button" class="x" onclick="phDel(${i})" aria-label="사진 빼기">✕</button></span>`).join('');
+  if ($('thumbs')) $('thumbs').innerHTML = h;
+  if ($('camThumbs')) $('camThumbs').innerHTML = h;
+  if ($('camN')) $('camN').textContent = String(PH.length);
+}
+window.phDel = function (i) {
+  if (!(i >= 0 && i < PH.length)) return;
+  PH.splice(i, 1);
+  AI_P = null; AI_P_FOR = null;                 // 지운 사진이 섞인 읽기 결과는 [검수 완료]가 넘겨받지 않게
+  AIREAD_N = 0; LAST_AI = null; aiCancel();     // 남은 사진으로 AI가 다시 읽는다
+  drawThumbs();
+  if (!PH.length) { if ($('aiBox')) $('aiBox').innerHTML = ''; toast('사진을 뺐어요 — 다시 찍어 주세요', 2000); }
+  else { toast(`사진 1장 뺐어요 (남은 ${PH.length}장${AI ? ' — AI가 다시 읽어요' : ''})`, 2200); if ($('aiBox') && !($('cam') && !$('cam').classList.contains('hidden'))) aiSchedule(); }
+  clearTimeout(DRAFT_T); draftNow();
+};
 window.addPhotos = async function (files) {
   const list = Array.from(files || []); if (!list.length) return;
   for (const f of list) { try { PH.push({ big: await shrink(f, 1280), ai: await shrink(f, 1568, 0.86) }); } catch (e) { toast(e.message); } }   // 저장 1280px · AI 1568px(작은 날짜 글씨용, 11-09)
-  $('thumbs').innerHTML = PH.map(p => `<img src="${p.big}">`).join('');
+  try { localStorage.removeItem('inspCamAway'); } catch (_) {}
+  drawThumbs();
   $('ph').value = '';
   aiSchedule();
   clearTimeout(DRAFT_T); draftNow();   // 찍자마자 폰에 보관
@@ -517,14 +541,16 @@ function aiReadBody(it) {
 let CAM = null, CAM_N = 0, CAM_BUSY = false;
 // 12-02 루크 "화면 안 카메라는 딜레이로 사진이 흔들려 → 휴대폰 기본 카메라로": 기본은 다시 폰 카메라 앱.
 //  폰 카메라로 넘어가기 전에 지금까지 찍은 사진·입력을 폰에 보관(페이지가 꺼져도 돌아오면 되살림).
-window.camFallback = function () { clearTimeout(DRAFT_T); try { draftNow(); } catch (_) {} const p = $('ph'); if (p) p.click(); };
+window.camFallback = function () { clearTimeout(DRAFT_T); try { draftNow(); } catch (_) {} try { localStorage.setItem('inspCamAway', String(Date.now())); } catch (_) {} const p = $('ph'); if (p) p.click(); };
+// 폰 카메라에서 그냥 돌아온 경우(취소) 표시 지움
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(() => { try { localStorage.removeItem('inspCamAway'); } catch (_) {} }, 4000); });
 window.camOpen = async function (auto) {
   // auto = 화면이 열리면서 저절로 켜는 경우 — 실패해도 기본 카메라를 억지로 띄우지 않는다(버튼으로 다시 열면 됨)
   if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) return auto ? undefined : camFallback();
   clearTimeout(DRAFT_T); draftNow();
   try {
     CAM = await navigator.mediaDevices.getUserMedia({ audio: false,
-      video: { facingMode: { ideal: 'environment' }, width: { ideal: 3840 }, height: { ideal: 2160 } } });
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } });   // 12-03: 저장은 어차피 1280·1568px → 4K는 느리기만
   } catch (e) {
     CAM = null;
     if (auto) { toast('[📷 사진 찍기]를 눌러 카메라를 켜 주세요' + (e && e.name === 'NotAllowedError' ? ' (카메라 권한 허용 필요)' : ''), 3000); return; }
@@ -533,7 +559,7 @@ window.camOpen = async function (auto) {
   }
   try { const tr = CAM.getVideoTracks()[0], cap = tr.getCapabilities && tr.getCapabilities();
         if (cap && cap.focusMode && cap.focusMode.indexOf('continuous') >= 0) await tr.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch (_) {}
-  CAM_N = 0; $('camN').textContent = '0'; $('camThumbs').innerHTML = '';
+  CAM_N = 0; drawThumbs();
   const v = $('camV'); v.srcObject = CAM; $('cam').classList.remove('hidden');
   try { await v.play(); } catch (_) {}
 };
@@ -549,8 +575,9 @@ window.camShot = async function () {
   CAM_BUSY = true; const fl = $('camFlash'); fl.style.opacity = '0.8'; setTimeout(() => { fl.style.opacity = '0'; }, 120);
   try {
     let blob = null; const tr = CAM.getVideoTracks()[0];
-    // 고해상도 사진(안드로이드 크롬) — 안 되면 화면 영상에서 한 장 떠낸다(아이폰 등)
-    if (window.ImageCapture && tr) { try { blob = await new ImageCapture(tr).takePhoto(); } catch (_) { blob = null; } }
+    // 12-03: 누르는 순간의 화면을 바로 떠낸다(딜레이·흔들림 없음). 예전 takePhoto()는 누를 때마다 초점을 다시 잡느라 1~2초 늦게 찍혀 흔들렸다.
+    const v0 = $('camV');
+    if (!(v0 && v0.videoWidth) && window.ImageCapture && tr) { try { blob = await new ImageCapture(tr).takePhoto(); } catch (_) { blob = null; } }
     if (!blob) {
       const v = $('camV'), c = document.createElement('canvas');
       c.width = v.videoWidth; c.height = v.videoHeight; c.getContext('2d').drawImage(v, 0, 0);
@@ -558,8 +585,7 @@ window.camShot = async function () {
     }
     if (!blob) throw new Error('사진을 못 찍었어요');
     await addPhotos([blob]);
-    CAM_N++; $('camN').textContent = String(CAM_N);
-    const last = PH[PH.length - 1]; if (last) $('camThumbs').insertAdjacentHTML('beforeend', `<img src="${last.big}">`);
+    CAM_N++;
   } catch (e) { toast((e && e.message) || '사진을 못 찍었어요'); }
   finally { CAM_BUSY = false; }
 };
@@ -691,7 +717,7 @@ let FIND_PRE = '';   // 사서함 목록에서 [📷 상품 사진…]으로 왔
 window.nextBox = function () { findView(); };
 window.findView = function (pre, noCam) {
   MODE = 'find'; PH = []; FIND = null; CUR = null; aiCancel(); AIKIND = 'find'; AIREAD_N = 0; $('hdrBtn').classList.remove('hidden');
-  if (!noCam) setTimeout(() => { if (MODE === 'find' && !PH.length) camFallback(); }, 0);   // 화면 열리면 폰 카메라 바로(탭 한 번 줄임 — 버튼을 누른 직후라 폰이 허용)
+  if (!noCam) setTimeout(() => { if (MODE === 'find' && !PH.length) camOpen(true); }, 0);   // 화면 열리면 카메라 바로(12-03: 화면 안 카메라 — 폰 카메라 앱으로 넘어가면 페이지가 꺼질 수 있음)
   FIND_PRE = String(pre || '');
   $('main').innerHTML = `<button class="back" onclick="home()">← 사서함 목록</button>
     <div class="card"><h2>📷 사진부터 찍기</h2>
@@ -785,8 +811,7 @@ window.unregView = function () {
       <label>수강생에게 남길 말 (선택)</label><input id="uNote" placeholder="예: 박스 1개 도착">
       <button class="btn pink" id="uBtn" onclick="unregSave()">📤 수강생에게 사진 보내기</button></div>`;
   if (keep) {
-    $('thumbs').innerHTML = PH.map(p => `<img src="${p.ai}">`).join('');
-    $('thumbs').innerHTML = PH.map(p => `<img src="${p.big}">`).join('');
+    drawThumbs();
     if (FIND) {
       if (FIND.product) $('uProd').value = FIND.product;
       if (FIND.lite) { AIKIND = 'item'; AIREAD_N = 0; LAST_AI = null; aiNow(); }   // ⚡ 빠른 AI는 유통기한 안 읽음 → 지금 읽기
@@ -843,6 +868,8 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 document.addEventListener('click', e => { if (e.target && e.target.closest && e.target.closest('button') && /사진 찍기/.test(e.target.closest('button').textContent || '')) { clearTimeout(DRAFT_T); draftNow(); } }, true);
 
 async function boot() {
+  let away = 0; try { away = Number(localStorage.getItem('inspCamAway') || 0); localStorage.removeItem('inspCamAway'); } catch (_) {}
+  if (away && Date.now() - away < 10 * 60e3) setTimeout(() => toast('📷 폰 카메라를 여는 사이 폰이 이 화면을 껐다가 다시 열었어요. 방금 찍은 사진은 다시 찍어 주세요 — [📷 사진 찍기](화면 안 카메라)는 이런 일이 없어요', 7000), 600);
   const q = await kvGet('queue');
   if (q && q.length && PIN) {                                // 꺼지기 전에 저장 못 한 검수 완료 건 → 이어서 저장
     Q = q.map(x => ({ row: x.row, label: x.label, body: x.body, err: '' }));
@@ -865,7 +892,7 @@ async function boot() {
     PH = d.ph; FIND = d.find || null; NOMB = !!d.nomb; LAST_AI = d.lastAi || null;
     if (MODE === 'find') { FIND = null; AIREAD_N = 0; }        // 사서함 찾기는 다시 읽어 후보를 띄운다
     Object.keys(d.f || {}).forEach(k => { if ($(k)) $(k).value = d.f[k]; });
-    if ($('thumbs')) $('thumbs').innerHTML = PH.map(p => `<img src="${p.big}">`).join('');
+    drawThumbs();
     if (CUR && $('cnt')) qtyCheck();
     const empty = $('exp') ? !$('exp').value.trim() : ($('uExp') ? !$('uExp').value.trim() : true);
     if (MODE === 'find' || (AI && empty && !LAST_AI)) { AIREAD_N = 0; aiSchedule(); } else AIREAD_N = PH.length;

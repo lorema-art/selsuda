@@ -1973,10 +1973,15 @@ window.dlSend = async function () {
     const detail = pack > 1 ? `요청 ${qty}묶음 × ${pack}개입 = ${need}개` : `요청 ${need}개`;
     if (!confirm(`현재 재고 ${it.qty}개보다 많아요.\n(${detail})\n\n그래도 요청할까요?`)) return;
   }
-  if (!myName()) {
-    const n = (prompt('배송 확인을 위해 이름을 알려주세요. (한 번만 여쭤봐요)') || '').trim();
+  // 12-04 루크: 예전 문구("배송 확인을 위해 이름을")를 받는 고객 이름으로 알아듣고 고객 이름을 적은 학생이 있었다
+  //  → '수강생 본인' 이름인 걸 분명히 하고, 저장된 이름이 받는사람과 같으면 한 번 더 묻는다.
+  const askMine = (why) => {
+    const n = (prompt(why + '수강생님 "본인" 이름(본명)을 적어주세요.\n※ 받는 고객 이름이 아니에요! (한 번만 여쭤봐요)', '') || '').trim();
     if (n) store.set('realName', n);
-  }
+  };
+  if (!myName()) askMine('');
+  else if (myName().replace(/\s+/g, '') === receiver.replace(/\s+/g, '')
+           && !confirm(`저장된 수강생님 이름이 받는 분과 같아요 (${myName()}).\n\n본인에게 보내는 게 맞나요?\n[확인] = 맞아요  [취소] = 내 이름 다시 적기`)) askMine('');
   btn.disabled = true; btn.textContent = '보내는 중…';
   try {
     const d = await dlApi('submitShipping', {

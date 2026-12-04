@@ -301,15 +301,30 @@ const OFFICE_RULES = `<div class="ofRules"><b>📌 입장 전 꼭 읽어주세�
     <li class="ofRuleWarn">감정싸움·분쟁이 생기면 누가 옳고 그른지와 관계없이 <b>두 분 모두 제재</b>합니다</li>
     <li>🙏 누군가 도움을 주었다면 꼭 짧게라도 <b>감사 인사</b>를 남겨주세요</li>
   </ul></div>`;
-const OFFICE_TIP = `<p class="muted" style="font-size:12px;line-height:1.7">💡 줌 앱이 없으면 처음 한 번 설치 화면이 나와요. 비밀번호를 물어보면 [복사]해 둔 걸 붙여넣으세요.</p>`;
+const OFFICE_TIP_ZOOM = `<p class="muted" style="font-size:12px;line-height:1.7">💡 줌 앱이 없으면 처음 한 번 설치 화면이 나와요. 비밀번호를 물어보면 [복사]해 둔 걸 붙여넣으세요.</p>`;
+// 🐳 12-04 루크 "온라인 사무실을 줌 대신 웨일온으로 — 설치링크와 입장 방법 안내"
+const WHALE_PLAY = 'https://play.google.com/store/apps/details?id=com.naver.whale', WHALE_IOS = 'https://apps.apple.com/app/id1374073304';
+const isZoomUrlM = (u) => /zoom\.us\//i.test(String(u || ''));
+const whaleStore = () => isIOS() ? WHALE_IOS : WHALE_PLAY;
+const OFFICE_HOWTO = () => `<div class="ofRules" style="background:#eef6ff;border-color:#c5dcf5"><b>🐳 웨일온으로 입장하는 방법</b><ol style="margin:6px 0 0 18px;padding:0;line-height:1.8;font-size:13px">
+    <li><b>처음 한 번만</b> <b>네이버 웨일</b> 앱을 설치해 주세요. 웨일온은 웨일에서만 열려요.<br>
+      <a class="btn sm ghost" style="display:inline-block;margin-top:4px;text-decoration:none" href="${whaleStore()}" target="_blank" rel="noopener">⬇ 웨일 앱 설치하기</a></li>
+    ${isIOS()
+      ? `<li><b>[🚪 입장하기]</b>를 누르면 입장 주소가 복사돼요. <b>웨일 앱</b>을 열고 주소창을 길게 눌러 <b>붙여넣기</b> → 이동하세요.</li>`
+      : `<li><b>[🚪 입장하기]</b>를 누르면 웨일 앱이 열리면서 회의실로 가요. (웨일이 없으면 설치 화면이 나와요)</li>`}
+    <li>이름 칸에 <b>닉네임(이름)</b>을 넣고 <b>[회의 입장]</b>을 누르면 끝!</li>
+    <li>'대기 중'이라고 나오면 강사님이 들여보내 주실 때까지 잠깐 기다려 주세요.</li>
+  </ol></div>`;
+const officeExtras = (items) => items.every(it => isZoomUrlM(it.url)) ? ['', OFFICE_TIP_ZOOM] : [OFFICE_HOWTO(), ''];
 async function viewOffice() {
   loading();
   const d = await fetchOfficeM();
   if (cur !== 'office') return;
   if (!d) { $('pane').innerHTML = `<div class="empty">불러오지 못했어요.<br><br><button class="btn mini" onclick="viewOffice()">다시 시도</button></div>`; return; }
   OFFICE = d.items || [];
-  let h = `<div class="sec">🏢 온라인 사무실</div><p class="muted" style="font-size:13px;margin:0 2px 8px">강사님이 연 줌(Zoom) 회의실이에요. <b>입장하기</b>를 누르면 줌이 열려요.</p>`;
-  h += OFFICE.length ? OFFICE_RULES + OFFICE.map(officeCardM).join('') + OFFICE_TIP
+  let h = `<div class="sec">🏢 온라인 사무실</div><p class="muted" style="font-size:13px;margin:0 2px 8px">강사님이 연 <b>웨일온</b>(네이버 화상회의) 회의실이에요. <b>입장하기</b>를 누르면 웨일이 열려요.</p>`;
+  const ex = officeExtras(OFFICE);
+  h += OFFICE.length ? OFFICE_RULES + ex[0] + OFFICE.map(officeCardM).join('') + ex[1]
     : `<div class="empty">지금은 열린 온라인 사무실이 없어요.<br>사무실이 열리면 앱을 켤 때 알려드릴게요.</div>`;
   $('pane').innerHTML = h;
 }
@@ -319,9 +334,28 @@ window.officeCopyM = async (btn) => {
 };
 window.officeEnterM = async (i) => {
   const it = OFFICE[i]; if (!it || !it.url) return;
-  if (it.password) { try { await navigator.clipboard.writeText(it.password); toast('비밀번호를 복사해 두었어요'); } catch (_) {} }
+  if (isZoomUrlM(it.url)) {                                  // 예전 줌 링크
+    if (it.password) { try { await navigator.clipboard.writeText(it.password); toast('비밀번호를 복사해 두었어요'); } catch (_) {} }
+    closeSheet(true);
+    window.open(it.url, '_blank', 'noopener'); return;
+  }
+  // 🐳 웨일온: 웨일 앱에서만 열린다
+  try { await navigator.clipboard.writeText(it.url); } catch (_) {}
   closeSheet(true);
-  window.open(it.url, '_blank', 'noopener');
+  if (isIOS()) {                                             // 아이폰은 다른 앱으로 바로 넘길 방법이 없어 복사+안내
+    sheet(`<h3>🐳 웨일 앱에서 열어 주세요</h3>
+      <ol style="line-height:1.9;margin:6px 0 0 18px;padding:0;font-size:14px">
+        <li>입장 주소를 <b>복사</b>해 두었어요.</li>
+        <li><b>네이버 웨일</b> 앱을 열고 맨 위 주소창을 길게 눌러 <b>붙여넣기</b> → 이동</li>
+        <li>이름 넣고 <b>[회의 입장]</b></li></ol>
+      <a class="btn" style="display:block;text-align:center;text-decoration:none;margin-top:10px" href="${WHALE_IOS}" target="_blank" rel="noopener">⬇ 웨일 앱이 없으면 → 설치하기</a>
+      <button class="btn ghost" style="margin-top:6px" onclick="closeSheet(true)">닫기</button>`);
+    return;
+  }
+  // 안드로이드: 웨일 앱으로 바로 연다(없으면 플레이스토어 웨일 설치 화면)
+  const u = String(it.url).replace(/^https?:\/\//i, '');
+  toast('웨일 앱으로 여는 중… 이름 넣고 [회의 입장]을 누르세요');
+  location.href = 'intent://' + u + '#Intent;scheme=https;package=com.naver.whale;end';
 };
 async function checkOfficeM() {
   if (!session || TABCFG.hidden.has('office') || TABCFG.locked.has('office')) return;
@@ -338,7 +372,7 @@ async function checkOfficeM() {
   OFFICE = open;
   sheet(`<h3>🏢 온라인 사무실이 열렸어요!</h3>
     <p class="muted" style="font-size:13px;margin:4px 0 6px">강사님과 동기들이 함께 일하고 있어요. 들어와서 같이 작업해요 😊</p>
-    ${OFFICE_RULES}${open.map(officeCardM).join('')}${OFFICE_TIP}
+    ${OFFICE_RULES}${officeExtras(open)[0]}${open.map(officeCardM).join('')}${officeExtras(open)[1]}
     <button class="btn ghost" onclick="closeSheet(true)" style="margin-top:4px">나중에 할게요</button>`);
 }
 let _officeTimerM = null;

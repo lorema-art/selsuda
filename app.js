@@ -2248,7 +2248,9 @@ window.ackMsg = function () {
 //   · feeRate     판매 수수료 % (결제수수료 + 매출연동수수료)
 function marginCalc(inp) {
   const bundlePrice = Math.max(0, Number(inp.bundlePrice) || 0);
-  const point       = Math.max(0, Number(inp.point) || 0);        // 공급가에서 빠지는 포인트·할인
+  // 공급가에서 빠지는 포인트·할인 — 금액(원) 또는 %(12-04 루크 "포인트를 %로도"): % 면 묶음 구매가 × %
+  const pointPct    = Math.min(100, Math.max(0, Number(inp.pointPct) || 0));
+  const point       = pointPct ? Math.round(bundlePrice * pointPct / 100) : Math.max(0, Number(inp.point) || 0);
   const cardPct     = Math.min(100, Math.max(0, Number(inp.cardPct) || 0));   // 카드 할인 % (10-27)
   const card        = Math.round(Math.max(0, bundlePrice - point) * cardPct / 100);   // 포인트·할인 뺀 결제금액에서 카드할인
   const netBundle   = Math.max(0, bundlePrice - point - card);    // 실제로 나간 돈
@@ -2269,7 +2271,7 @@ function marginCalc(inp) {
   const leftover = bundleQty - sets * sellQty;                    // 팔고 남는 개수
   const totalProfit = sets * profit;                              // 다 팔았을 때 총 이익
   const totalRoi = netBundle > 0 ? (totalProfit / netBundle) * 100 : 0;
-  return { price, bundlePrice, point, cardPct, card, netBundle, bundleQty, sellQty, unitCost, cost, ship, fee,
+  return { price, bundlePrice, point, pointPct, cardPct, card, netBundle, bundleQty, sellQty, unitCost, cost, ship, fee,
            profit, rate, roi, sets, leftover, totalProfit, totalRoi };
 }
 
@@ -2304,7 +2306,8 @@ function viewMargin() {
       <div class="mgSec">1️⃣ 얼마에 사오나요?</div>
       <label class="lbl">묶음 구매가 (원)</label><input id="mgBundlePrice" type="text" inputmode="numeric" placeholder="24000" oninput="mgRun()">
       <label class="lbl">묶음 수량 (개)</label><input id="mgBundleQty" type="text" inputmode="numeric" placeholder="10" oninput="mgRun()">
-      <label class="lbl">포인트 · 할인 (원)</label><input id="mgPoint" type="text" inputmode="numeric" placeholder="공급가에서 빠지는 금액" oninput="mgRun()">
+      <label class="lbl">포인트 · 할인 (원 또는 %)</label><div style="display:flex;gap:6px"><input id="mgPoint" type="text" inputmode="numeric" placeholder="공급가에서 빠지는 금액" oninput="mgRun()" style="flex:1;min-width:0">
+        <button type="button" id="mgPointU" data-u="원" onclick="mgPointUnit(this.dataset.u === '%' ? '원' : '%'); mgRun()" style="flex:none;min-width:48px;padding:0 10px;border:1px solid #e6e8ef;border-radius:10px;background:#fff7fb;color:#c2185b;font-weight:800;cursor:pointer">원</button></div>
       <label class="lbl">카드 할인 (%)</label><input id="mgCard" type="text" inputmode="decimal" placeholder="예) 7 (없으면 비움)" oninput="mgRun()">
       <div id="mgUnit"></div>
     </div>
@@ -2323,6 +2326,7 @@ function viewMargin() {
       · <b>묶음 구매가</b>는 그 묶음을 받기까지 실제로 나간 돈이에요. 사올 때 낸 배송비도 넣어주세요.<br>
       · 수수료는 결제수수료 + 매출연동수수료 합계예요. 스마트스토어는 보통 <b>6.7%</b> 예요.
     </div>`;
+  mgPointUnit(p.pointUnit === '%' ? '%' : '원');
   applyMgPrefill();
   mgRun();
 }
@@ -2334,6 +2338,7 @@ function applyMgPrefill() {
   const p = MG_PREFILL; MG_PREFILL = null;
   const set = (id, v) => { if (v && $(id)) $(id).value = v; };
   set('mgBundlePrice', p.bundlePrice); set('mgBundleQty', p.bundleQty || 1);
+  if (p.point) mgPointUnit('원');        // 할인 탭에서 오는 포인트는 금액
   set('mgPoint', p.point); set('mgCard', p.cardPct); set('mgSellQty', p.sellQty || 1); set('mgPrice', p.price);
   set('mgFee', p.feeRate);              // 할인 탭에서 정한 수수료
   if (p.ship !== undefined && $('mgShip')) $('mgShip').value = p.ship;   // 구성 같으면 0원
@@ -2547,21 +2552,33 @@ function dealNaverLine(it) {
 }
 
 
+// 포인트 칸: [원]/[%] 버튼으로 고르거나 숫자 뒤에 % 를 직접 쳐도 된다(12-04)
+function mgPointRead() {
+  const el = document.getElementById('mgPoint'), u = document.getElementById('mgPointU');
+  const raw = el ? String(el.value) : '', n = Number(raw.replace(/[^0-9.]/g, '')) || 0;
+  const pct = /%/.test(raw) || (u && u.dataset.u === '%');
+  return pct ? { point: 0, pointPct: n } : { point: n, pointPct: 0 };
+}
+window.mgPointUnit = function (u) {
+  const b = document.getElementById('mgPointU'), el = document.getElementById('mgPoint'); if (!b) return;
+  b.dataset.u = u; b.textContent = u === '%' ? '%' : '원';
+  if (el) { el.placeholder = u === '%' ? '예) 5 → 묶음 구매가의 5%' : '빠지는 금액 (없으면 비움)'; el.inputMode = u === '%' ? 'decimal' : 'numeric'; }
+};
 function mgNum(id) { const el = $(id); return el ? Number(String(el.value).replace(/[^0-9.]/g, '')) || 0 : 0; }
 function mgInput() {
-  return { bundlePrice: mgNum('mgBundlePrice'), point: mgNum('mgPoint'), cardPct: mgNum('mgCard'), bundleQty: mgNum('mgBundleQty'),
+  return Object.assign({ bundlePrice: mgNum('mgBundlePrice'), cardPct: mgNum('mgCard'), bundleQty: mgNum('mgBundleQty'),
            sellQty: mgNum('mgSellQty'), price: mgNum('mgPrice'),
-           ship: mgNum('mgShip'), feeRate: mgNum('mgFee') };
+           ship: mgNum('mgShip'), feeRate: mgNum('mgFee') }, mgPointRead());
 }
 
 window.mgRun = function () {
   const v = mgInput();
-  store.set('marginPrefs2', { ship: v.ship, feeRate: v.feeRate });
+  store.set('marginPrefs2', { ship: v.ship, feeRate: v.feeRate, pointUnit: $('mgPointU') ? $('mgPointU').dataset.u : '원' });
   const r = marginCalc(v);
   const u = $('mgUnit');
   if (u) u.innerHTML = (v.bundlePrice && v.bundleQty)
     ? `<div class="mgUnit">개당 원가 <b>${wonFmt(r.unitCost)}원</b>
-         <span class="muted">${(r.point || r.card) ? `(${wonFmt(r.bundlePrice)}${r.point ? ` − 포인트 ${wonFmt(r.point)}` : ''}${r.card ? ` − 카드 ${r.cardPct}% ${wonFmt(r.card)}` : ''})` : `${wonFmt(r.bundlePrice)}원`} ÷ ${v.bundleQty}개</span></div>`
+         <span class="muted">${(r.point || r.card) ? `(${wonFmt(r.bundlePrice)}${r.point ? ` − 포인트 ${r.pointPct ? r.pointPct + '% ' : ''}${wonFmt(r.point)}` : ''}${r.card ? ` − 카드 ${r.cardPct}% ${wonFmt(r.card)}` : ''})` : `${wonFmt(r.bundlePrice)}원`} ÷ ${v.bundleQty}개</span></div>`
     : `<div class="mgUnit off">묶음 구매가와 수량을 넣으면 개당 원가가 나와요.</div>`;
 
   const box = $('mgOut'); if (!box) return;
@@ -2585,7 +2602,7 @@ window.mgRun = function () {
       <div class="mgTotHead">📦 이 묶음 하나를 다 팔면</div>
       <div class="mgTotRow"><span>판매 가능 건수</span><b>${r.sets}건</b></div>
       <div class="mgTotRow"><span>들어간 돈${(r.point || r.card) ? ' (할인 뺀 실지출)' : ' (묶음 구매가)'}</span><b>${wonFmt(r.netBundle)}원</b></div>
-      ${r.point ? `<div class="mgTotRow"><span>ㄴ 포인트로 아낀 돈</span><b>${wonFmt(r.point)}원</b></div>` : ''}
+      ${r.point ? `<div class="mgTotRow"><span>ㄴ 포인트${r.pointPct ? '(' + r.pointPct + '%)' : ''}로 아낀 돈</span><b>${wonFmt(r.point)}원</b></div>` : ''}
       ${r.card ? `<div class="mgTotRow"><span>ㄴ 카드할인(${r.cardPct}%)으로 아낀 돈</span><b>${wonFmt(r.card)}원</b></div>` : ''}
       <div class="mgTotRow big"><span>총 이익</span><b>${wonFmt(r.totalProfit)}원</b></div>
       <div class="mgTotRow"><span>투자금 대비 수익률</span><b>${r.totalRoi.toFixed(1)}%</b></div>

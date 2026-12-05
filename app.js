@@ -1213,7 +1213,7 @@ window.mpCancel = async function (id) {
 let BR = { data: null, reqs: [], rcShown: false };
 const brWon = (n) => Math.round(Number(n) || 0).toLocaleString() + '원';
 function brBadge(s) {
-  const t = s === '신청' ? '⏳ 강사 검토 중' : (s === '제안' ? '💬 제안 도착' : (/수락/.test(s) ? '🧾 영수증 입력 필요' : (s === '완료' ? '✅ 매입 완료' : s)));
+  const t = s === '신청' ? '⏳ 강사 검토 중' : (s === '제안' ? '💬 제안 도착' : (s === '역제안' ? '📣 강사가 매입하고 싶대요' : (/수락/.test(s) ? '🧾 영수증 입력 필요' : (s === '완료' ? '✅ 매입 완료' : (s === '거절(역제안)' ? '거절함' : s)))));
   return `<span class="purBadge">${esc(t)}</span>`;
 }
 async function viewBuyin() {
@@ -1222,7 +1222,7 @@ async function viewBuyin() {
   catch (_) { BR.data = { error: 'net' }; }
   if (cur === 'br') renderBuyinM();
 }
-const brOpen = (s) => s === '신청' || s === '제안' || /수락/.test(s);
+const brOpen = (s) => s === '역제안' || s === '신청' || s === '제안' || /수락/.test(s);
 function renderBuyinM() {
   const d = BR.data || {};
   if (d.error) { $('pane').innerHTML = `<div class="empty">${/unknown action/.test(d.error) ? '매입요청 기능이 아직 준비 중이에요.' : '불러오지 못했어요.'}<br><br><button class="btn mini" onclick="viewBuyin()">다시 시도</button></div>`; return; }
@@ -1234,7 +1234,8 @@ function renderBuyinM() {
   const act = reqs.filter(x => brOpen(x.status));
   if (act.length) h += `<h3 style="margin:12px 0 6px">📋 진행 중</h3>` + act.map(x => `<div class="card">
       <b>${esc(x.product)}${x.option ? ' · ' + esc(x.option) : ''}</b> ${brBadge(x.status)}
-      <div class="muted" style="font-size:13px;margin:4px 0">${x.qty}개 · 산 가격 개당 ${brWon(x.cost)}${x.offer ? ` · <b style="color:#b45309">제안 개당 ${brWon(x.offer)} (합계 ${brWon(x.offer * x.qty)})</b>` : ''}${x.amt ? ` · 충전 ${brWon(x.amt)}` : ''}</div>
+      <div class="muted" style="font-size:13px;margin:4px 0">${x.qty}개${x.cost ? ` · 산 가격 개당 ${brWon(x.cost)}` : ''}${x.ask ? ` · 내 희망가 개당 ${brWon(x.ask)}` : ''}${x.offer ? ` · <b style="color:#b45309">제안 개당 ${brWon(x.offer)} (합계 ${brWon(x.offer * x.qty)})</b>` : ''}${x.amt ? ` · 충전 ${brWon(x.amt)}` : ''}</div>
+      ${x.status === '역제안' ? `<button class="btn" onclick="brRevM('${esc(x.id)}')">📣 제안 확인하기</button>` : ''}
       ${x.status === '신청' ? `<button class="btn mini ghost" onclick="brCancelM('${esc(x.id)}')">신청 취소</button>` : ''}
       ${x.status === '제안' ? `<button class="btn" onclick="brOfferM('${esc(x.id)}')">제안 확인하기</button>` : ''}
       ${/수락/.test(x.status) ? `<button class="btn" onclick="brReceiptM('${esc(x.id)}')">🧾 승인번호 입력</button>` : ''}</div>`).join('');
@@ -1269,15 +1270,18 @@ window.brCancelM = async function (id) {
   viewBuyin();
 };
 async function checkBuyinsM() {
-  if (!session || !BRAIN.deliveryUrl || TABCFG.hidden.has('br')) return;
+  if (!session || !BRAIN.deliveryUrl) return;   // 12-05: 매입요청 메뉴를 숨겨도 강사 역제안 팝업은 떠야 함
   let d = null;
   try { d = await dlApi('getBuyins', { lite: true }); } catch (_) { return; }
   if (!d || !d.ok) return;
-  BR.reqs = d.reqs || []; BR.data = Object.assign(BR.data && !BR.data.error ? BR.data : {}, { biz: d.biz });
+  BR.reqs = d.reqs || [];
+  if (TABCFG.hidden.has('br')) BR.reqs = BR.reqs.filter(x => x.status === '역제안'); BR.data = Object.assign(BR.data && !BR.data.error ? BR.data : {}, { biz: d.biz });
   brNextM();
 }
 function brNextM() {
   if (!$('sheet').classList.contains('hidden')) { setTimeout(brNextM, 6000); return; }   // 다른 팝업이 떠 있으면 닫힌 뒤
+  const rv = BR.reqs.find(x => x.status === '역제안');   // 📣 12-05 강사 역제안
+  if (rv) { brRevM(rv.id); return; }
   const o = BR.reqs.find(x => x.status === '제안');
   if (o) { brOfferM(o.id); return; }
   const rc = BR.reqs.find(x => /수락/.test(x.status));
@@ -1305,6 +1309,41 @@ window.brAnswerM = async function (id, accept) {
   BR.reqs = BR.reqs.map(y => y.id === id ? Object.assign({}, y, { status: d.status, amt: d.amt || 0 }) : y);
   if (accept) { BR.rcShown = true; toast(`매입 완료! 잔액 +${brWon(d.amt)}`); brReceiptM(id); }
   else { closeSheet(true); setTimeout(brNextM, 300); if (cur === 'br') viewBuyin(); }
+};
+// ── 📣 역제안(12-05): 강사가 먼저 매입 제안 → 팔게요(희망가) / 거절(사유) ──
+window.brRevM = function (id) {
+  const x = brFindM(id); if (!x) return;
+  sheet(`<h3>📣 강사님이 내 재고 매입을 제안했어요</h3>
+    <div class="msgBox"><b>${esc(x.product)}${x.option ? ' · ' + esc(x.option) : ''}</b><br>수량 <b>${x.qty}개</b>${x.cost ? ` · 산 가격 개당 ${brWon(x.cost)}` : ''}
+    ${x.note ? `<div style="margin-top:8px;padding:8px;background:#fff;border-radius:6px">💬 ${esc(String(x.note).replace(/^📣\s*/, ''))}</div>` : ''}</div>
+    <div id="brRevA">
+    <p style="font-size:13.5px;line-height:1.7">· <b>팔게요</b>: 원하는 <b>개당 매입가</b>를 적어 보내면 강사가 보고 최종 매입가를 제안해요. 그 제안을 한 번 더 수락해야 실제로 매입돼요.<br>
+    · <b>거절</b>: 재고는 그대로 남아요. 사유를 적어주세요.</p>
+    <label style="display:block;margin:6px 0 4px"><b>원하는 매입가 (개당, 원)</b></label>
+    <input id="brAsk" type="number" min="1" inputmode="numeric" placeholder="예: 12000" style="width:100%;font-size:16px">
+    <div class="row"><button class="btn" id="brRevYes" onclick="brRevAnsM('${esc(x.id)}',true)">✅ 팔게요</button>
+    <button class="btn ghost" id="brRevNo" onclick="brRevRejM()">거절</button></div></div>
+    <div id="brRevR" style="display:none">
+    <label style="display:block;margin:6px 0 4px"><b>거절 사유</b></label>
+    <textarea id="brRej" rows="3" maxlength="300" placeholder="예: 다음 달 행사 때 팔 예정이에요" style="width:100%;font-size:15px"></textarea>
+    <div class="row"><button class="btn" id="brRevNo2" onclick="brRevAnsM('${esc(x.id)}',false)">거절 보내기</button>
+    <button class="btn ghost" onclick="brRevBackM()">← 돌아가기</button></div></div>`, true);
+};
+window.brRevRejM = function () { const a = $('brRevA'), r = $('brRevR'); if (a) a.style.display = 'none'; if (r) r.style.display = ''; };
+window.brRevBackM = function () { const a = $('brRevA'), r = $('brRevR'); if (a) a.style.display = ''; if (r) r.style.display = 'none'; };
+window.brRevAnsM = async function (id, accept) {
+  const x = brFindM(id); if (!x) return;
+  const price = Math.round(Number(($('brAsk') || {}).value) || 0), reason = String(($('brRej') || {}).value || '').trim();
+  if (accept && !(price > 0)) { alert('원하는 개당 매입가를 적어주세요.'); return; }
+  if (!accept && reason.length < 2) { alert('거절 사유를 적어주세요.'); return; }
+  if (!confirm(accept ? `희망가를 보낼까요?\n\n${x.product} ${x.qty}개\n희망가 개당 ${brWon(price)} (합계 ${brWon(price * x.qty)})\n\n강사가 확인 후 최종 매입가를 제안하면 다시 알려드려요.` : `거절할까요?\n\n사유: ${reason}`)) return;
+  ['brRevYes', 'brRevNo', 'brRevNo2'].forEach(k => { const b = $(k); if (b) b.disabled = true; });
+  let d = null;
+  try { d = await dlApi('buyinRevAnswer', { id, accept: !!accept, price, reason }); } catch (_) {}
+  if (!(d && d.ok)) { alert((d && d.error) || '연결 오류로 보내지 못했어요. 잠시 후 다시 해주세요.'); ['brRevYes', 'brRevNo', 'brRevNo2'].forEach(k => { const b = $(k); if (b) b.disabled = false; }); return; }
+  BR.reqs = BR.reqs.map(y => y.id === id ? Object.assign({}, y, { status: d.status, ask: accept ? price : y.ask }) : y);
+  toast(accept ? '희망가를 보냈어요. 강사 제안을 기다려 주세요 💸' : '거절했어요. 재고는 그대로 남아요');
+  closeSheet(true); setTimeout(brNextM, 300); if (cur === 'br') viewBuyin();
 };
 function brGuideM(x) {
   const b = (BR.data && BR.data.biz) || {}, amt = x.amt || (x.offer * x.qty);
@@ -3350,7 +3389,7 @@ window.mGuide = function () {
     ${sec('⑥ 🛒 구매대행 · 🤝 공동구매 · 💸 매입요청', `
       <ul><li><b>🛒 구매대행</b> — 카드가 없거나 구하기 어려운 상품을 코치가 대신 사 드려요. (수수료 구매가의 2%)</li>
       <li><b>🤝 공동구매</b> — 강사님이 소싱한 상품을 <b>선착순</b>으로 나눠요. 신청하면 바로 잔액에서 빠지고 내 재고로 들어와요.</li>
-      <li><b>💸 매입요청</b> — <b>2주 넘게 출고가 없는 재고</b>를 강사님께 사 달라고 요청해요. 제안가를 <b>수락</b>하면 잔액으로 충전돼요.</li></ul>
+      <li><b>💸 매입요청</b> — <b>2주 넘게 출고가 없는 재고</b>를 강사님께 사 달라고 요청해요. 제안가를 <b>수락</b>하면 잔액으로 충전돼요. 강사님이 먼저 <b>📣 매입 제안</b>을 보내면 창이 떠요 — 팔 거면 희망가, 아니면 거절 사유를 적어요.</li></ul>
       ${go2('buy', '🛒 구매대행')} ${go2('gb', '🤝 공동구매')} ${go2('br', '💸 매입요청')}`)}
     ${sec('⑦ 🔎 소싱 도구', `
       <ul><li><b>🏷️ 오늘의 할인</b> — 오픈마켓 할인 상품을 <b>마진과 함께</b> 보여 줘요. 찜은 하루 3개.</li>

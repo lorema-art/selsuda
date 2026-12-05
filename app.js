@@ -1235,7 +1235,7 @@ function renderBuyinM() {
   const act = reqs.filter(x => brOpen(x.status));
   if (act.length) h += `<h3 style="margin:12px 0 6px">📋 진행 중</h3>` + act.map(x => `<div class="card">
       <b>${esc(x.product)}${x.option ? ' · ' + esc(x.option) : ''}</b> ${brBadge(x.status)}
-      <div class="muted" style="font-size:13px;margin:4px 0">${x.qty}개${x.cost ? ` · 산 가격 개당 ${brWon(x.cost)}` : ''}${x.ask ? ` · 내 희망가 개당 ${brWon(x.ask)}` : ''}${x.offer ? ` · <b style="color:#b45309">제안 개당 ${brWon(x.offer)} (합계 ${brWon(x.offer * x.qty)})</b>` : ''}${x.amt ? ` · 충전 ${brWon(x.amt)}` : ''}</div>
+      <div class="muted" style="font-size:13px;margin:4px 0">${x.qty}개${x.cost ? ` · 산 가격 개당 ${brWon(x.cost)}` : ''}${x.offer ? ` · <b style="color:#b45309">제안 개당 ${brWon(x.offer)} (합계 ${brWon(x.offer * x.qty)})</b>` : ''}${x.amt ? ` · 충전 ${brWon(x.amt)}` : ''}</div>
       ${x.status === '역제안' ? `<button class="btn" onclick="brRevM('${esc(x.id)}')">📣 제안 확인하기</button>` : ''}
       ${x.status === '신청' ? `<button class="btn mini ghost" onclick="brCancelM('${esc(x.id)}')">신청 취소</button>` : ''}
       ${x.status === '제안' ? `<button class="btn" onclick="brOfferM('${esc(x.id)}')">제안 확인하기</button>` : ''}
@@ -1311,17 +1311,18 @@ window.brAnswerM = async function (id, accept) {
   if (accept) { BR.rcShown = true; toast(`매입 완료! 잔액 +${brWon(d.amt)}`); brReceiptM(id); }
   else { closeSheet(true); setTimeout(brNextM, 300); if (cur === 'br') viewBuyin(); }
 };
-// ── 📣 역제안(12-05): 강사가 먼저 매입 제안 → 팔게요(희망가) / 거절(사유) ──
+// ── 📣 역제안(12-05): 강사가 먼저 매입 제안 → 팔게요(구매가) / 거절(사유) ──
 window.brRevM = function (id) {
   const x = brFindM(id); if (!x) return;
   sheet(`<h3>📣 강사님이 내 재고 매입을 제안했어요</h3>
-    <div class="msgBox"><b>${esc(x.product)}${x.option ? ' · ' + esc(x.option) : ''}</b><br>수량 <b>${x.qty}개</b>${x.cost ? ` · 산 가격 개당 ${brWon(x.cost)}` : ''}
+    <div class="msgBox"><b>${esc(x.product)}${x.option ? ' · ' + esc(x.option) : ''}</b><br>수량 <b>${x.qty}개</b>
     ${x.note ? `<div style="margin-top:8px;padding:8px;background:#fff;border-radius:6px">💬 ${esc(String(x.note).replace(/^📣\s*/, ''))}</div>` : ''}</div>
     <div id="brRevA">
-    <p style="font-size:13.5px;line-height:1.7">· <b>팔게요</b>: 원하는 <b>개당 매입가</b>를 적어 보내면 강사가 보고 최종 매입가를 제안해요. 그 제안을 한 번 더 수락해야 실제로 매입돼요.<br>
+    <p style="font-size:13.5px;line-height:1.7">· <b>팔게요</b>: 이 상품을 <b>산 가격(개당)</b>을 적어 보내주세요. 강사님이 확인하고 그 가격으로 매입하면 재고가 옮겨지고 <b>잔액에 바로 충전</b>돼요.<br>
+    · 강사님이 다른 가격을 제안하면 다시 창이 떠요. 그때 수락/거절하면 돼요.<br>
     · <b>거절</b>: 재고는 그대로 남아요. 사유를 적어주세요.</p>
-    <label style="display:block;margin:6px 0 4px"><b>원하는 매입가 (개당, 원)</b></label>
-    <input id="brAsk" type="number" min="1" inputmode="numeric" placeholder="예: 12000" style="width:100%;font-size:16px">
+    <label style="display:block;margin:6px 0 4px"><b>내가 산 가격 (개당, 원)</b></label>
+    <input id="brAsk" type="number" min="1" inputmode="numeric" placeholder="예: 12000" value="${x.cost || ''}" style="width:100%;font-size:16px">
     <div class="row"><button class="btn" id="brRevYes" onclick="brRevAnsM('${esc(x.id)}',true)">✅ 팔게요</button>
     <button class="btn ghost" id="brRevNo" onclick="brRevRejM()">거절</button></div></div>
     <div id="brRevR" style="display:none">
@@ -1335,15 +1336,15 @@ window.brRevBackM = function () { const a = $('brRevA'), r = $('brRevR'); if (a)
 window.brRevAnsM = async function (id, accept) {
   const x = brFindM(id); if (!x) return;
   const price = Math.round(Number(($('brAsk') || {}).value) || 0), reason = String(($('brRej') || {}).value || '').trim();
-  if (accept && !(price > 0)) { alert('원하는 개당 매입가를 적어주세요.'); return; }
+  if (accept && !(price > 0)) { alert('이 상품을 산 가격(개당)을 적어주세요.'); return; }
   if (!accept && reason.length < 2) { alert('거절 사유를 적어주세요.'); return; }
-  if (!confirm(accept ? `희망가를 보낼까요?\n\n${x.product} ${x.qty}개\n희망가 개당 ${brWon(price)} (합계 ${brWon(price * x.qty)})\n\n강사가 확인 후 최종 매입가를 제안하면 다시 알려드려요.` : `거절할까요?\n\n사유: ${reason}`)) return;
+  if (!confirm(accept ? `구매가를 보낼까요?\n\n${x.product} ${x.qty}개\n산 가격 개당 ${brWon(price)} (합계 ${brWon(price * x.qty)})\n\n강사님이 이 가격으로 매입하면 잔액에 바로 충전되고, 다른 가격을 제안하면 다시 알려드려요.` : `거절할까요?\n\n사유: ${reason}`)) return;
   ['brRevYes', 'brRevNo', 'brRevNo2'].forEach(k => { const b = $(k); if (b) b.disabled = true; });
   let d = null;
   try { d = await dlApi('buyinRevAnswer', { id, accept: !!accept, price, reason }); } catch (_) {}
   if (!(d && d.ok)) { alert((d && d.error) || '연결 오류로 보내지 못했어요. 잠시 후 다시 해주세요.'); ['brRevYes', 'brRevNo', 'brRevNo2'].forEach(k => { const b = $(k); if (b) b.disabled = false; }); return; }
   BR.reqs = BR.reqs.map(y => y.id === id ? Object.assign({}, y, { status: d.status, ask: accept ? price : y.ask }) : y);
-  toast(accept ? '희망가를 보냈어요. 강사 제안을 기다려 주세요 💸' : '거절했어요. 재고는 그대로 남아요');
+  toast(accept ? '구매가를 보냈어요. 강사님 확인을 기다려 주세요 💸' : '거절했어요. 재고는 그대로 남아요');
   closeSheet(true); setTimeout(brNextM, 300); if (cur === 'br') viewBuyin();
 };
 function brGuideM(x) {
@@ -2949,7 +2950,9 @@ window.openDealChoice = function (code) {
   const nv = String(it.naverUrl || '').trim();
   dealJudgeAlert(it);                                    // 🔍 같은 제품인지 애매한 상품 → 먼저 안내 팝업(11-20, PC와 같이)
   if (it.locked) { openDealLocked(it); return; }
-  if (!nv) { window.openDeal(it.url); return; }
+  // 12-05: 네이버 주소가 빈 '마진 남는' 상품도 찜 화면을 보여준다(예전엔 찜 버튼 없이 판매처로 바로 갔다)
+  if (!nv && (it.bundle || !((dealBestMargin(it) || 0) > 0))) { window.openDeal(it.url); return; }
+  const nvOpen = nv || 'https://search.shopping.naver.com/search/all?query=' + encodeURIComponent(String(it.name || '').slice(0, 60));
   // ① 확인 → ② 찜하기 → ③ 등록 (PC와 같은 순서) — 찜한 뒤엔 세 가지 확인이 ③ 링크 복사를 연다
   const max = dealClaimMax(), cnt = Number(it.claimCnt) || 0, code2 = esc(it.goodscode);
   const chks = `<label class="dealChkRow"><input type="checkbox" class="dealChk" onchange="dealCheckStep()"> 네이버 상품과 <b>같은 상품·같은 용량</b>이에요</label>
@@ -2974,11 +2977,12 @@ window.openDealChoice = function (code) {
     ${it.judgeWarn ? `<div class="dealClaimAlert" style="margin-bottom:10px">🔍 <b>같은 제품인지 꼭 확인하세요</b> — ${esc(it.judgeWarn)}</div>` : ''}
     <div class="dealStep"><div class="dealStepT">① 확인</div>
       <button class="btn ghost" style="padding:8px" onclick="openDeal('${esc(it.url)}')">🛒 ${esc(it.market || '오픈마켓')}에서 보기</button>
-      <button class="btn ghost" style="margin-top:6px;padding:8px" onclick="openDeal('${esc(nv)}')">🟢 네이버 가격비교 보기</button></div>
+      <button class="btn ghost" style="margin-top:6px;padding:8px" onclick="openDeal('${esc(nvOpen)}')">🟢 네이버 가격비교 ${nv ? '보기' : '검색'}</button></div>
     <div class="dealStep"><div class="dealStepT">② 찜하기</div>${step2}</div>
     <div class="dealStep${it.claimed ? '' : ' dealStepOff'}"><div class="dealStepT">③ 등록</div>
       ${it.claimed ? `${chks}
-      <button class="btn" id="dealCopyBtn" disabled style="margin-top:8px" onclick="dealCopyCatalog('${esc(nv)}')">📋 카탈로그 링크 복사</button>
+      ${nv ? `<button class="btn" id="dealCopyBtn" disabled style="margin-top:8px" onclick="dealCopyCatalog('${esc(nv)}')">📋 카탈로그 링크 복사</button>`
+        : `<div class="dealClaimAlert" style="margin-top:8px">이 상품은 네이버 카탈로그 주소가 없어요. 위 [🟢 네이버 가격비교 검색]에서 같은 상품을 찾아 그 주소를 복사해 주세요.</div>`}
       <div class="muted" style="font-size:11.5px;margin-top:4px">① 확인에서 세 가지를 다 확인해야 복사할 수 있어요.</div>
       <div class="muted" style="font-size:12px;line-height:1.7;margin-top:6px">등록은 <b>PC 자동등록 프로그램(크롬 확장)</b>의 <b>[대량등록]</b> 칸에 이 링크를 붙여넣어 해요. 찜은 PC 앱 '내 찜'에도 그대로 있으니 PC에서 복사해도 돼요.${sell > 0 ? `<br>권장 판매가 <b>${sell.toLocaleString()}원</b>` : ''}</div>`
       : `<div class="muted" style="font-size:12px">찜을 하면 열려요.</div>`}</div>
@@ -3490,7 +3494,7 @@ window.mGuide = function () {
     ${sec('⑥ 🛒 구매대행 · 🤝 공동구매 · 💸 매입요청', `
       <ul><li><b>🛒 구매대행</b> — 카드가 없거나 구하기 어려운 상품을 코치가 대신 사 드려요. (수수료 구매가의 2%)</li>
       <li><b>🤝 공동구매</b> — 강사님이 소싱한 상품을 <b>선착순</b>으로 나눠요. 신청하면 바로 잔액에서 빠지고 내 재고로 들어와요.</li>
-      <li><b>💸 매입요청</b> — <b>2주 넘게 출고가 없는 재고</b>를 강사님께 사 달라고 요청해요. 제안가를 <b>수락</b>하면 잔액으로 충전돼요. 강사님이 먼저 <b>📣 매입 제안</b>을 보내면 창이 떠요 — 팔 거면 희망가, 아니면 거절 사유를 적어요.</li></ul>
+      <li><b>💸 매입요청</b> — <b>2주 넘게 출고가 없는 재고</b>를 강사님께 사 달라고 요청해요. 제안가를 <b>수락</b>하면 잔액으로 충전돼요. 강사님이 먼저 <b>📣 매입 제안</b>을 보내면 창이 떠요 — 팔 거면 산 가격(구매가), 아니면 거절 사유를 적어요.</li></ul>
       ${go2('buy', '🛒 구매대행')} ${go2('gb', '🤝 공동구매')} ${go2('br', '💸 매입요청')}`)}
     ${sec('⑦ 🔎 소싱 도구', `
       <ul><li><b>🏷️ 오늘의 할인</b> — 오픈마켓 할인 상품을 <b>마진과 함께</b> 보여 줘요. 찜은 하루 3개.</li>

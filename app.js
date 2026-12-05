@@ -167,7 +167,7 @@ function enterMain() {
 let TABCFG = { hidden: new Set(), locked: new Set(), msg: null };
 // 시트의 탭 이름 → 폰 앱의 탭
 const TAB_MAP = {
-  '1:1컨설팅': 'coach', '질문하기': 'ask', '오늘의할인': 'deals', '마진계산기': 'margin', '구매대행': 'buy', '공동구매': 'gb', '매입요청': 'br', '건의사항': 'sg', '가격추이': 'pt', '온라인사무실': 'office', '소싱주의': 'warn', '주소지확인': 'addr'
+  '1:1컨설팅': 'coach', '질문하기': 'ask', '오늘의할인': 'deals', '마진계산기': 'margin', '구매대행': 'buy', '공동구매': 'gb', '매입요청': 'br', '건의사항': 'sg', '가격추이': 'pt', '사입계산기': 'bc', '온라인사무실': 'office', '소싱주의': 'warn', '주소지확인': 'addr'
 };
 function tabKeyOf(tab) {                     // 폰 탭 → 시트 이름(되찾기)
   for (const k in TAB_MAP) if (TAB_MAP[k] === tab) return k;
@@ -211,7 +211,7 @@ function go(tab) {
   cur = tab;
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
   $('pane').scrollTop = 0;
-  ({ home: viewHome, coach: viewCoach, ask: viewAsk, ship: () => { DL.tab = 'ship'; viewShip(); }, inv: () => { DL.tab = 'inv'; viewShip(); }, buy: viewBuy, gb: viewGroupBuy, br: viewBuyin, sg: viewSuggest, pt: viewPriceTrend, office: viewOffice, warn: viewSWarn, addr: viewAddr, faq: viewFaq, margin: viewMargin, deals: viewDeals }[tab] || viewHome)();
+  ({ home: viewHome, coach: viewCoach, ask: viewAsk, ship: () => { DL.tab = 'ship'; viewShip(); }, inv: () => { DL.tab = 'inv'; viewShip(); }, buy: viewBuy, gb: viewGroupBuy, br: viewBuyin, sg: viewSuggest, pt: viewPriceTrend, bc: viewBuyCalc, office: viewOffice, warn: viewSWarn, addr: viewAddr, faq: viewFaq, margin: viewMargin, deals: viewDeals }[tab] || viewHome)();
 }
 window.go = go;
 const loading = (t) => {
@@ -240,6 +240,7 @@ async function viewHome() {
       <button onclick="go('gb')"><i>🤝</i>공동구매</button>
       <button onclick="go('br')"><i>💸</i>매입요청</button>
       <button onclick="go('pt')"><i>📈</i>가격추이</button>
+      <button onclick="go('bc')"><i>🧮</i>사입 계산기</button>
       <button onclick="go('addr')"><i>🏠</i>주소지 확인</button>
       <button onclick="go('warn')"><i>🚫</i>소싱주의</button>
       <button onclick="go('sg')"><i>💡</i>건의사항</button>
@@ -1608,6 +1609,106 @@ window.sgmSubmit = async function () {
   try { const d = await sgApi('sgCreate', { title, body, cat, images: SGM.imgs }); if (d && d.ok) { toast('건의를 올렸어요. 고마워요! 💡'); closeSheet(true); viewSuggest(); } else { alert((d && d.error) || '올리지 못했어요.'); if (b) { b.disabled = false; b.textContent = '건의 올리기'; } } }
   catch (_) { alert('연결 오류로 올리지 못했어요. 목록에서 올라갔는지 확인해주세요.'); if (b) { b.disabled = false; b.textContent = '건의 올리기'; } }
 };
+
+// ══════════ 🧮 사입 계산기 (모바일, 12-05) — PC와 같은 계산 ══════════
+function bcCore(p, v) {
+  const fee = Math.round(p * v.fee / 100), cost = v.cost * v.sellQty, profit = p - cost - v.ship - v.pack - fee;
+  const orders = v.sellQty > 0 ? Math.floor(v.qty / v.sellQty) : 0;
+  return { p, profit, rate: p > 0 ? profit / p * 100 : 0, total: orders * profit };
+}
+function bcSafeCost(p, v) { const x = (p * (1 - v.fee / 100 - v.target / 100) - v.ship - v.pack) / v.sellQty; return x > 0 ? Math.floor(x / 10) * 10 : 0; }
+function bcBreakEven(v) { const den = 1 - v.fee / 100; return den > 0 ? Math.ceil((v.cost * v.sellQty + v.ship + v.pack) / den / 10) * 10 : 0; }
+function bcScenarios(it, manual) {
+  const out = [];
+  if (it && it.stats) {
+    const st = it.stats, h = it.hist || [], min6 = h.length ? Math.min(...h.map(x => x[1])) : 0;
+    out.push(['지금 최저가', st.cur], ['3개월 평균', st.avg3], ['3개월 최저', st.min3]);
+    if (min6 && min6 < st.min3) out.push(['6개월 최저', min6]);
+  }
+  if (manual > 0) out.unshift(['내가 팔 가격', manual]);
+  return out.filter(x => x[1] > 0);
+}
+function bcVerdict(it, v, manual) {
+  if (!(v.cost > 0)) return { c: 'mid', t: '매입 단가를 넣어 주세요.' };
+  if (!bcScenarios(it, manual).length) return { c: 'mid', t: '상품을 고르거나 팔 가격을 넣어 주세요.' };
+  const st = it && it.stats;
+  if (!st) { const r = bcCore(manual, v); return r.profit <= 0 ? { c: 'bad', t: '❌ 이 가격이면 손해예요.' } : r.rate >= v.target ? { c: 'good', t: '👍 목표 마진이 남아요.' } : { c: 'warn', t: '⚠ 남긴 하지만 목표 마진보다 적어요.' }; }
+  const lo = bcCore(st.min3, v), av = bcCore(st.avg3, v), now = bcCore(st.cur, v);
+  if (lo.rate >= v.target) return { c: 'good', t: '👍 사도 좋아요 — 3개월 최저가까지 떨어져도 목표 마진이 남아요.' };
+  if (av.rate >= v.target && lo.profit > 0) return { c: 'ok', t: '🙂 평소 가격이면 충분히 남아요. 최저가까지 떨어지면 마진이 얇아져요.' };
+  if (now.profit > 0) return { c: 'warn', t: '😥 지금 가격에서만 남아요 — 최근 3개월 중 더 싸진 적이 있어 위험해요.' };
+  return { c: 'bad', t: '❌ 지금 가격으로도 손해예요. 더 싸게 살 곳을 찾아보세요.' };
+}
+let BCM = { items: [], sel: -1 };
+function bcmPrefs() {
+  const p = { ship: 3000, fee: 6.7, pack: 0, target: 10, sellQty: 1, qty: 10 };
+  try { const m = mgPrefs(); if (m.ship != null) p.ship = Number(m.ship) || 0; if (m.feeRate != null) p.fee = Number(m.feeRate) || 0; } catch (_) {}
+  try { Object.assign(p, JSON.parse(localStorage.getItem('bcPrefs') || 'null') || {}); } catch (_) {}
+  return p;
+}
+function bcmRead() {
+  const n = (id, d) => { const el = $(id); if (!el || el.value === '') return d; const x = Number(String(el.value).replace(/[^0-9.]/g, '')); return isNaN(x) ? d : x; };
+  const v = { cost: n('bcCost', 0), qty: Math.max(1, n('bcQty', 1)), sellQty: Math.max(1, n('bcSellQty', 1)), ship: n('bcShip', 0), pack: n('bcPack', 0), fee: n('bcFee', 0), target: n('bcTarget', 0) };
+  try { localStorage.setItem('bcPrefs', JSON.stringify({ ship: v.ship, fee: v.fee, pack: v.pack, target: v.target, sellQty: v.sellQty, qty: v.qty })); } catch (_) {}
+  return v;
+}
+window.bcmRun = function () {
+  const el = $('bcResult'); if (!el) return;
+  const v = bcmRead(), it = BCM.items[BCM.sel], manual = Number(String(($('bcPrice') || {}).value || '').replace(/[^0-9]/g, '')) || 0;
+  const vd = bcVerdict(it, v, manual), sc = bcScenarios(it, manual);
+  let h = `<div class="bcVerdict ${vd.c}">${vd.t}</div>`;
+  if (v.cost > 0 && sc.length) {
+    h += sc.map(([t, p]) => { const r = bcCore(p, v), c = r.profit <= 0 ? 'bad' : (r.rate >= v.target ? 'good' : 'warn');
+      return `<div class="bcRow"><div><b>${t}</b><span>${ptmWon(p)}에 팔면</span></div><div class="${c}"><b>${ptmWon(r.profit)}</b><span>${r.rate.toFixed(1)}% · ${v.qty}개 ${ptmWon(r.total)}</span></div></div>`; }).join('');
+    const base = it && it.stats ? it.stats.min3 : manual, safe = bcSafeCost(base, v);
+    h += `<div class="bcFact"><span>🛡️ 안전 매입가 (1개)</span><b>${safe ? ptmWon(safe) : '-'}</b><small>${it && it.stats ? '3개월 최저가' : '팔 가격'}로 팔아도 마진 ${v.target}% 남는 최대 매입가${safe && v.cost > safe ? ` · <em class="bad">지금 ${ptmWon(v.cost - safe)} 비싸요</em>` : ''}</small></div>
+      <div class="bcFact"><span>📉 손익분기 판매가</span><b>${ptmWon(bcBreakEven(v))}</b><small>이 값 아래로 팔면 손해</small></div>
+      <div class="bcFact"><span>💰 총 매입금액</span><b>${ptmWon(v.cost * v.qty)}</b><small>${v.qty}개 × ${ptmWon(v.cost)}</small></div>`;
+  }
+  el.innerHTML = h;
+};
+window.bcmPick = function (i) {
+  BCM.sel = Number(i);
+  const it = BCM.items[BCM.sel], box = $('bcInfo');
+  if (box) box.innerHTML = it && it.stats ? `<div class="bcInfo">지금 <b>${ptmWon(it.stats.cur)}</b> · 3개월 평균 <b>${ptmWon(it.stats.avg3)}</b><br>3개월 최저 <b>${ptmWon(it.stats.min3)}</b> · 최고 <b>${ptmWon(it.stats.max3)}</b></div>${ptmChart(it.hist, 90, 0)}`
+    : (it ? '<div class="muted" style="font-size:12.5px;margin-top:6px">⏳ 가격 기록을 아직 가져오는 중이에요. 팔 가격을 직접 넣어 보세요.</div>' : '');
+  bcmRun();
+};
+async function viewBuyCalc() {
+  const p = bcmPrefs();
+  const draw = () => {
+    $('pane').innerHTML = `<div class="sec">🧮 사입 계산기</div>
+    <div class="card">
+      <p class="muted" style="margin:0 0 8px;font-size:12.5px">사 오기 전에 <b>최근 가격이 떨어져도 남는지</b> 계산해요. <b>📈 가격추이</b>에 등록한 상품을 고르면 6개월 최저가 기록으로 계산해요.</p>
+      <label class="lbl">상품 (가격추이 등록 상품)</label>
+      <select id="bcItem" onchange="bcmPick(this.value)"><option value="-1">— 직접 입력 —</option>${BCM.items.map((it, i) => `<option value="${i}">${esc(it.label)}${it.stats ? ' · ' + ptmWon(it.stats.cur) : ' · (기록 가져오는 중)'}</option>`).join('')}</select>
+      <div class="muted" style="font-size:12px;margin-top:4px">목록에 없으면 <a href="#" onclick="go('pt');return false">📈 가격추이</a>에서 카탈로그 링크를 등록하세요.</div>
+      <div id="bcInfo"></div>
+    </div>
+    <div class="card">
+      <label class="lbl">팔 가격 (선택, 원)</label><input id="bcPrice" type="text" inputmode="numeric" placeholder="비우면 카탈로그 가격으로" oninput="bcmRun()">
+      <label class="lbl">매입 단가 — 1개 (원)</label><input id="bcCost" type="text" inputmode="numeric" placeholder="사 오는 배송비까지 나눠 넣기" oninput="bcmRun()">
+      <label class="lbl">사 올 수량 (개)</label><input id="bcQty" type="text" inputmode="numeric" value="${p.qty}" oninput="bcmRun()">
+      <label class="lbl">한 주문에 보내는 개수</label><input id="bcSellQty" type="text" inputmode="numeric" value="${p.sellQty}" oninput="bcmRun()">
+      <label class="lbl">택배비 (원)</label><input id="bcShip" type="text" inputmode="numeric" value="${p.ship}" oninput="bcmRun()">
+      <label class="lbl">포장·기타 (원)</label><input id="bcPack" type="text" inputmode="numeric" value="${p.pack}" oninput="bcmRun()">
+      <label class="lbl">수수료 (%)</label><input id="bcFee" type="text" inputmode="decimal" value="${p.fee}" oninput="bcmRun()">
+      <label class="lbl">목표 마진 (%)</label><input id="bcTarget" type="text" inputmode="decimal" value="${p.target}" oninput="bcmRun()">
+    </div>
+    <div id="bcResult"></div>
+    <div class="card muted" style="font-size:11.5px;line-height:1.8">· 수수료는 결제수수료 + 매출연동수수료 합계예요(스마트스토어 보통 6.7%).<br>· 카탈로그 가격은 네이버 가격비교 하루 최저가예요.</div>`;
+    bcmRun();
+  };
+  BCM.sel = -1; draw();
+  try {
+    const d = await api('ptList');
+    if (d && d.ok && cur === 'bc') {
+      BCM.items = d.items || [];
+      const keep = { c: ($('bcCost') || {}).value, pr: ($('bcPrice') || {}).value };
+      draw(); if ($('bcCost')) $('bcCost').value = keep.c || ''; if ($('bcPrice')) $('bcPrice').value = keep.pr || ''; bcmRun();
+    }
+  } catch (_) {}
+}
 
 // ══════════ 📈 가격추이 (모바일) — PC와 같은 메인 두뇌 pt* ══════════
 let PTM = { items: [], max: 20, days: {} };

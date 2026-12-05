@@ -420,3 +420,17 @@ label.btn{display:inline-flex;align-items:center;justify-content:center;cursor:p
 .sheetCard details.guide ol,.sheetCard details.guide ul{margin:4px 0;padding-left:20px}
 .sheetCard details.guide .tip{background:#fff7ed;color:#9a3412;border-radius:8px;padding:7px 10px;margin-top:6px;font-size:12.5px}
 .sheetCard .guideGo{margin:8px 6px 0 0;padding:6px 11px;border-radius:8px;border:1px solid #a5b4fc;background:#fff;color:#3730a3;font-size:12.5px;font-weight:600}
+
+/* 🧮 사입 계산기 (12-05) */
+#bcItem { width: 100%; }
+.bcInfo { font-size: 13px; line-height: 1.7; margin-top: 8px; }
+.bcVerdict { border-radius: 12px; padding: 11px 13px; font-weight: 700; margin: 10px 0; font-size: 14px; line-height: 1.5; }
+.bcVerdict.good { background: #e6f6ec; color: #1e7d3c; } .bcVerdict.ok { background: #eef4ff; color: #2b55b5; }
+.bcVerdict.warn { background: #fff4e0; color: #a05a00; } .bcVerdict.bad { background: #fdecea; color: #b3261e; } .bcVerdict.mid { background: #f1f3f6; color: #4a5260; }
+.bcRow { display: flex; justify-content: space-between; gap: 10px; background: #fff; border: 1px solid #eceef3; border-radius: 12px; padding: 10px 12px; margin-bottom: 6px; }
+.bcRow > div { display: flex; flex-direction: column; } .bcRow > div:last-child { text-align: right; }
+.bcRow span { font-size: 12px; color: #8a8fa0; }
+.bcRow .good b { color: #1e7d3c; } .bcRow .warn b { color: #a05a00; } .bcRow .bad b { color: #b3261e; }
+.bcFact { background: #faf9fd; border: 1px solid #efeaf8; border-radius: 12px; padding: 10px 12px; margin-top: 6px; display: flex; flex-direction: column; gap: 2px; }
+.bcFact span { font-size: 12px; color: #6b6f80; } .bcFact b { font-size: 17px; } .bcFact small { font-size: 11.5px; color: #8a8fa0; }
+.bcFact em { font-style: normal; font-weight: 700; } .bcFact .bad { color: #b3261e; }

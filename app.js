@@ -1474,7 +1474,7 @@ window.mpInquiry = async function () {
   try { const d = await dlApi('getInquiries'); if (d && d.ok) list = d.items || []; } catch (_) {}
   const thread = list.length ? list.slice().reverse().map(q => {
     const done = String(q.reply || '').trim();
-    return `<div class="item"><div class="m" style="color:#333"><b>Q.</b> ${nl2br(q.message || '')}</div>
+    return `<div class="item"><div class="m" style="color:#333"><b>Q.</b> ${nl2br(q.message || '')}${mMsgImgs({ images: q.qImages })}</div>
       <div class="m">${esc(fmtDT(q.when || q.at))} · ${done ? '✅ 답변완료' : '⏳ 답변 대기'}</div>
       ${done ? `<div class="msgBox" style="margin-top:6px"><b>답변</b><br>${nl2br(q.reply)}${mMsgImgs(q)}</div>` : ''}
       ${q.canCancel ? `<div class="row" style="margin-top:8px"><button class="btn mini ghost" onclick="mpInqCancel(${Number(q.row) || 0}, '${esc(q.at)}')">문의 취소</button></div>` : ''}</div>`;
@@ -1482,9 +1482,27 @@ window.mpInquiry = async function () {
   sheet(`<h3>💬 물류담당자 문의</h3>
     <p class="muted" style="font-size:12.5px;margin:4px 0 10px">배송·재고 관련 문의를 남기면 물류담당자가 확인 후 답변드려요.<br>(오전 11시 이전 문의는 당일 오전 / 오후에는 2~3시간 이내 답변)</p>
     <textarea id="mpInqMsg" rows="3" style="width:100%;box-sizing:border-box" placeholder="예) 김수지님 배송요청 취소 부탁드려요">${esc(INQ.draft)}</textarea>
+    <div style="display:flex;align-items:center;gap:8px;margin-top:6px"><label class="btn mini ghost" style="cursor:pointer">📷 사진 첨부<input type="file" accept="image/*" multiple style="display:none" onchange="mpInqAddImgs(this)"></label>
+      <span class="muted" style="font-size:12px">최대 5장</span></div>
+    <div id="mpInqImgs" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"></div>
     <div class="row" style="margin:8px 0 12px"><button class="btn" id="mpInqBtn" onclick="mpInquirySend()">문의 남기기</button><button class="btn ghost" onclick="closeSheet(true)">닫기</button></div>
     <div style="max-height:45vh;overflow:auto">${thread}</div>`);
+  mpInqDraw();
 };
+// 📷 12-06: 문의에 사진 첨부(최대 5장)
+function mpInqDraw() {
+  const w = $('mpInqImgs'); if (!w) return;
+  w.innerHTML = (INQ.imgs || []).map((d, i) => `<div style="position:relative"><img src="${d}" style="width:64px;height:64px;object-fit:cover;border-radius:6px;border:1px solid #ddd">
+    <button onclick="mpInqDelImg(${i})" style="position:absolute;top:-6px;right:-6px;padding:0 6px;border-radius:50%;font-size:11px;line-height:18px;border:1px solid #ccc;background:#fff">✕</button></div>`).join('');
+}
+window.mpInqAddImgs = async function (inp) {
+  const fs = [...((inp && inp.files) || [])]; if (inp) inp.value = '';
+  INQ.imgs = INQ.imgs || [];
+  const el = $('mpInqMsg'); if (el) INQ.draft = el.value;
+  for (const f of fs) { if (INQ.imgs.length >= 5) { alert('사진은 5장까지 넣을 수 있어요.'); break; } const d = await sgmShrink(f); if (d) INQ.imgs.push(d); }
+  mpInqDraw();
+};
+window.mpInqDelImg = function (i) { INQ.imgs.splice(i, 1); mpInqDraw(); };
 window.mpInqCancel = async function (row, at) {   // 답변 전 문의 본인 취소 (10-12)
   if (!confirm('이 문의를 취소할까요?\n(답변이 달리기 전에만 취소할 수 있어요)')) return;
   try {
@@ -1496,12 +1514,12 @@ window.mpInqCancel = async function (row, at) {   // 답변 전 문의 본인 �
 window.mpInquirySend = async function () {
   if (INQ.sending) return;
   const el = $('mpInqMsg'); const msg = String((el && el.value) || '').trim();
-  if (!msg) { alert('문의 내용을 입력해주세요.'); return; }
+  if (!msg && !(INQ.imgs || []).length) { alert('문의 내용을 입력해주세요.'); return; }
   INQ.sending = true; INQ.draft = msg;
   const b = $('mpInqBtn'); if (b) { b.disabled = true; b.textContent = '보내는 중…'; }
   try {
-    const d = await dlApi('sendInquiry', { message: msg });
-    if (d && d.ok) { INQ.draft = ''; toast('문의를 남겼어요. 답변이 오면 알려드려요'); INQ.sending = false; mpInquiry(); return; }
+    const d = await dlApi('sendInquiry', { message: msg, photos: INQ.imgs || [] });
+    if (d && d.ok) { INQ.draft = ''; INQ.imgs = []; toast('문의를 남겼어요. 답변이 오면 알려드려요'); INQ.sending = false; mpInquiry(); return; }
     alert((d && d.error) || '보내지 못했어요. 잠시 후 다시 시도해주세요.');
   } catch (_) { alert('연결 오류로 보내지 못했어요.'); }
   INQ.sending = false; if (b) { b.disabled = false; b.textContent = '문의 남기기'; }

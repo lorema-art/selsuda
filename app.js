@@ -888,13 +888,20 @@ async function viewShip() {
   if (cached) { mDlApply(cached.inv, cached.ship, cached.bal); renderShip(); mDlBar('🔄 최신 정보 불러오는 중…'); }
   else loading();
   try {
-    const [inv, ship, bal] = await Promise.all([
-      dlApi('getInventory').catch(() => null),
-      dlApi('getMyShipments').catch(() => null),
-      dlApi('getBalance').catch(() => null)
-    ]);
+    // ⚡ 12-08 루크 "시트엔 접수됐는데 앱엔 안 보여": 재고 조회가 40초 넘으면(A000 66초) 셋 다 실패로 보고 옛 목록 그대로였다
+    //  → 배송 목록(3초)이 오면 지난 재고로 바로 그리고, 재고·잔액은 오는 대로 다시. 재고가 실패해도 목록은 최신.
+    const pInv = dlApi('getInventory').catch(() => null), pBal = dlApi('getBalance').catch(() => null);
+    const ship = await dlApi('getMyShipments').catch(() => null);
+    let shown = false;
+    if (cached && ship && ship.ok && isDlTab() && !_mDlDirty) {
+      mDlApply(cached.inv, ship, cached.bal); renderShip(); shown = true;
+      store.set(mDlCacheKey(), { inv: cached.inv, ship, bal: cached.bal });
+    }
+    const [inv0, bal] = await Promise.all([pInv, pBal]);
+    const inv = (inv0 && inv0.ok) ? inv0 : (cached ? cached.inv : inv0);
     if (cached) {
       if (!isDlTab()) return;
+      if (shown && (!inv0 || !inv0.ok)) return;   // 목록은 이미 최신 — 재고만 실패: 지난 재고 그대로
       if (!inv || !inv.ok || !ship || !ship.ok) { const _sb = $('mDlStale'); if (_sb) _sb.remove(); return; }   // 12-07: '서버가 바빠' 문구 안 띄움(지난 내용 그대로)
       store.set(mDlCacheKey(), { inv, ship, bal });
       if (_mDlDirty) { mDlBar('🆕 새 정보가 있어요 <button class="btn mini" onclick="mDlFresh()">새로 보기</button>'); window._mDlNext = { inv, ship, bal }; return; }
@@ -1998,8 +2005,27 @@ function paneInv() {
         </div><div class="m">${esc(fmtDT(x.at))}${pk > 1 && pks ? ` · 📦 ${pk}개입 × ${pks} = ${pk * pks}개` : ''}${x.waybill ? ` · 🚚 입고송장 ${esc(x.waybill)}` : ''}</div>${cancel ? `<div class="act">${cancel}</div>` : ''}</div>`;
     }).join('') + `<div id="invNone2" class="empty" style="display:none">검색과 일치하는 내역이 없어요.</div></div>`;
   }
+  // 🗂 12-08 예전 입고·출고 내역(보관 탭) — 눌렀을 때만 받음, 보기 전용(PC와 같은 getOldInventory)
+  const old = window._mInvOld;
+  if (!old) h += `<button class="btn ghost" style="width:100%;margin:10px 0 0" onclick="mInvLoadOld(this)">🗂 예전 입고·출고 내역 보기 (오래돼서 정리된 내역)</button>`;
+  else if (!old.length) h += `<p class="muted" style="margin:8px 2px 0;font-size:12px">🗂 정리된 예전 내역이 없어요</p>`;
+  else h += `<div class="sec">🗂 예전 입고·출고 <span style="font-weight:400;font-size:12px">(${old.length}건 · 보기 전용)</span></div>` + old.map(x => {
+      const out = String(x.gubun || '').indexOf('출') >= 0, ret = /반품|취소/.test(String(x.gubun || ''));
+      return `<div class="item" style="opacity:.85"><div class="h"><span class="t">${esc(plainName(x.product))}${x.option ? ' · ' + esc(x.option) : ''}</span>
+        <span class="pill ${ret ? 'ret' : (out ? 'wait' : 'done')}">${esc(x.gubun || '')} ${ret ? '' : (out ? '-' : '+')}${esc(String(x.qty))}</span></div>
+        <div class="m">${esc(fmtDT(x.at))}${x.shipDate ? ` · 출고일 ${esc(x.shipDate)}` : ''}${x.inspect && !out ? ` · ✔ 검수 ${esc(x.inspect)}` : ''}${x.memo ? ` · 📝 ${esc(x.memo)}` : ''}</div></div>`;
+    }).join('');
   return h;
 }
+window.mInvLoadOld = async (btn) => {
+  if (btn) { btn.disabled = true; btn.textContent = '예전 내역 불러오는 중…'; }
+  try {
+    const d = await dlApi('getOldInventory');
+    if (!d || !d.ok) throw new Error('fail');
+    window._mInvOld = d.items || [];
+    renderShip();
+  } catch (_) { if (btn) { btn.disabled = false; btn.textContent = '🗂 예전 내역 다시 불러오기 (연결이 불안정해요)'; } }
+};
 
 function paneShip() {
   const inStock = DL.inv.map((it, i) => ({ it, i })).filter(x => Number(x.it.qty) > 0);

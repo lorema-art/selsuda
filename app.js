@@ -2187,6 +2187,7 @@ window.dlSend = async function () {
       product: it.product, option: it.option || '', qty, receiver, phone, addr, memo
     });
     if (d && d.ok) {
+      if (d.queued && !d.dup) dlApi('sqKick', {}).catch(() => {});   // ⚡ 12-08 시트에도 바로 기록(답은 안 기다림)
       toast(d.warn ? '접수했어요 (잔액 확인 필요)' : '배송요청을 보냈어요 🚚');
       viewShip();
     } else { alert((d && d.error) || '접수에 실패했어요.'); btn.disabled = false; btn.textContent = '배송요청 보내기'; }

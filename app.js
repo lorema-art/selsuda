@@ -895,7 +895,7 @@ async function viewShip() {
     ]);
     if (cached) {
       if (!isDlTab()) return;
-      if (!inv || !inv.ok || !ship || !ship.ok) { mDlBar('⚠ 서버가 바빠 최신 정보를 못 불러왔어요. 잠시 후 다시 열어주세요.'); return; }
+      if (!inv || !inv.ok || !ship || !ship.ok) { const _sb = $('mDlStale'); if (_sb) _sb.remove(); return; }   // 12-07: '서버가 바빠' 문구 안 띄움(지난 내용 그대로)
       store.set(mDlCacheKey(), { inv, ship, bal });
       if (_mDlDirty) { mDlBar('🆕 새 정보가 있어요 <button class="btn mini" onclick="mDlFresh()">새로 보기</button>'); window._mDlNext = { inv, ship, bal }; return; }
       mDlApply(inv, ship, bal); renderShip(); return;

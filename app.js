@@ -2046,7 +2046,7 @@ function exBoxHtml(items, hist, E, NM) {
   return `<div class="roBox exBox">
     <div class="roHead">⏰ 유통기한 알림 ${hot.length ? `— <b>${hot.length}개</b> 상품을 챙겨 주세요` : '— 걱정할 상품 없어요 ✅'}</div>
     ${hot.length ? hot.map(row).join('') : `<div class="roSub">유통기한 ${pf.warn}일 안에 드는 상품이 없거나, 지금 속도로 다 팔 수 있어요.</div>`}
-    ${hot.some(r => r.left > 0 && r.level !== 'gone') ? `<div class="roSub" style="margin-top:6px">💡 남을 것 같은 상품은 가격을 조금 내리거나, 2주 넘게 안 나가면 <b>💸 매입요청</b>도 할 수 있어요.</div>` : ''}
+    ${hot.some(r => r.left > 0 && r.level !== 'gone') ? `<div class="roSub" style="margin-top:6px">💡 남을 것 같은 상품은 유통기한이 더 가까워지기 전에 가격을 조금 내려 먼저 팔아 보세요.</div>` : ''}
     <details class="roSet"><summary>⚙ 알림 기준 (유통기한 ${pf.warn}일 안 · 유통기한 ${pf.stop}일 전 판매 마감)</summary>
       <div class="roSetRow"><label>유통기한<input id="exWarn" type="number" min="1" value="${pf.warn}" onchange="exSet()">일 안이면 알림</label>
       <label>유통기한<input id="exStop" type="number" min="0" value="${pf.stop}" onchange="exSet()">일 전까지 팔기</label></div>

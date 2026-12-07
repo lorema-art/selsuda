@@ -1931,6 +1931,76 @@ function mbBox() {
     <button class="btn mini ghost" onclick="try{navigator.clipboard.writeText('${esc(DL.mb)}');toast('복사했어요')}catch(_){}">복사</button>
     <div style="font-size:12.5px;margin-top:6px;line-height:1.6">상품을 <b>주문할 때 배송지 주소 맨 뒤에 '${esc(DL.mb)}'</b>를 꼭 적어주세요.<br>예) 경기도 구리시 갈매순환로 154, 현대테라타워 제4층 제에이408호 힐링디어스(주) <b>${esc(DL.mb)}</b></div></div>`;
 }
+// ══════════ 🛒 재주문 시점 (12-08) — 최근 출고 속도로 '며칠 뒤 떨어지나' 계산. PC·모바일 같은 코드 ══════════
+const RO_DEF = { lead: 7, safety: 3, cover: 30 };   // 주문~입고(검수)까지 걸리는 날 · 여유 날 · 한 번에 주문할 날 수
+function roPrefs() { try { return Object.assign({}, RO_DEF, JSON.parse(localStorage.getItem('roPrefs') || 'null') || {}); } catch (_) { return Object.assign({}, RO_DEF); } }
+function roSavePrefs(p) { try { localStorage.setItem('roPrefs', JSON.stringify(p)); } catch (_) {} }
+function roKey(product, option) {
+  const n = (s) => String(s || '').replace(/[\s]*\d+[\s]*개입?[\s]*$/, '').replace(/[^0-9A-Za-z가-힣]/g, '').toLowerCase();
+  let pn = n(product); const on = n(option);
+  if (on && pn.indexOf(on) < 0) pn += on;
+  const m = String(product || '').match(/(\d+)\s*개입?\s*$/); if (m && +m[1] > 1) pn += '@' + m[1];
+  return pn;
+}
+function roDate(s) {
+  const m = String(s || '').match(/(\d{4})\D+(\d{1,2})\D+(\d{1,2})/);
+  return m ? new Date(+m[1], +m[2] - 1, +m[3]).getTime() : NaN;
+}
+// items: getInventory.items / hist: getInventory.history → [{it, sold, days, rate, stock, left, level, order}] (판매 기록 있는 것만)
+function roCalc(items, hist, pf, now) {
+  pf = pf || roPrefs(); now = now || Date.now();
+  const DAY = 864e5, W = 30, since = now - W * DAY, g = {};
+  (hist || []).forEach(h => {
+    const gb = String(h.gubun || ''); if (/반품|취소/.test(gb)) return;
+    const k = roKey(h.product, h.option), x = g[k] || (g[k] = { sold: 0, first: Infinity });
+    const t = roDate(h.at) || roDate(h.shipDate); if (!(t > 0)) return;
+    if (gb.indexOf('출') >= 0) { if (t >= since) x.sold += Number(h.qty) || 0; }
+    else if (t < x.first) x.first = t;
+  });
+  const out = [];
+  (items || []).forEach(it => {
+    const x = g[roKey(it.product, it.option)]; if (!x || !(x.sold > 0)) return;
+    const days = Math.max(7, Math.min(W, Math.ceil((now - (isFinite(x.first) ? Math.max(x.first, since) : since)) / DAY)));   // 들어온 지 30일 안 됐으면 그 기간으로(최소 7일)
+    const rate = x.sold / days, stock = Math.max(0, Number(it.qty) || 0);                       // qty = 검수대기 포함·배송대기 뺀 수량
+    const left = rate > 0 ? stock / rate : Infinity;
+    const need = Number(pf.lead) + Number(pf.safety);
+    const level = stock <= 0 ? 'out' : left <= Number(pf.lead) ? 'late' : left <= need ? 'now' : left <= need + 7 ? 'soon' : 'ok';
+    const order = Math.max(0, Math.ceil(rate * (Number(pf.lead) + Number(pf.cover)) - stock));
+    out.push({ it, sold: x.sold, days, rate, stock, left, level, order });
+  });
+  return out.sort((a, b) => a.left - b.left);
+}
+const RO_LV = { out: ['🔴', '재고 없음'], late: ['🔴', '지금 주문해도 늦어요'], now: ['🟠', '지금 주문하세요'], soon: ['🟡', '곧 주문'], ok: ['🟢', '넉넉해요'] };
+function roLeftTxt(r) { return r.stock <= 0 ? '0일' : r.left > 365 ? '1년+' : (r.left < 1 ? '1일 안에' : Math.floor(r.left) + '일'); }
+// 재주문 알림 상자 — E=글자 감싸기 함수, NM=상품 표시이름 함수(PC·모바일 이름이 달라서 받음)
+function roBoxHtml(items, hist, E, NM) {
+  const pf = roPrefs(), rs = roCalc(items, hist, pf), hot = rs.filter(r => r.level !== 'ok');
+  window._roMap = {}; rs.forEach(r => { window._roMap[roKey(r.it.product, r.it.option)] = r; });
+  if (!rs.length) return '';
+  const row = r => { const lv = RO_LV[r.level];
+    return `<div class="roRow ${r.level}"><div class="roName">${lv[0]} <b>${E(NM(r.it.product))}</b>${r.it.option ? ` · ${E(r.it.option)}` : ''}
+      <div class="roSub">${lv[1]} · 남은 ${r.stock}개 → 약 <b>${roLeftTxt(r)}</b> · 하루 평균 ${r.rate < 1 ? r.rate.toFixed(1) : Math.round(r.rate * 10) / 10}개 팔림(최근 ${r.days}일 ${r.sold}개)</div></div>
+      <div class="roOrd">${r.order > 0 ? `추천 주문<b>${r.order}개</b>` : ''}</div></div>`; };
+  return `<div class="roBox">
+    <div class="roHead">🛒 재주문 알림 ${hot.length ? `— <b>${hot.length}개</b> 상품을 챙겨 주세요` : '— 곧 떨어질 상품 없어요 ✅'}</div>
+    ${hot.length ? hot.map(row).join('') : `<div class="roSub">최근 30일 출고가 있는 ${rs.length}개 상품 모두 ${pf.lead + pf.safety + 7}일 넘게 버텨요.</div>`}
+    <details class="roSet"><summary>⚙ 계산 기준 (사 오는 데 걸리는 날 ${pf.lead}일 · 여유 ${pf.safety}일 · ${pf.cover}일치 주문)</summary>
+      <div class="roSetRow"><label>주문 → 창고 검수까지<input id="roLead" type="number" min="1" value="${pf.lead}" onchange="roSet()">일</label>
+      <label>여유<input id="roSafety" type="number" min="0" value="${pf.safety}" onchange="roSet()">일</label>
+      <label>한 번에<input id="roCover" type="number" min="1" value="${pf.cover}" onchange="roSet()">일치 주문</label></div>
+      <div class="roSub">최근 30일(들어온 지 얼마 안 된 상품은 그 기간) 출고량으로 하루 평균을 내요. 검수 대기 물건도 남은 수량에 넣어요.<br>
+      남은 날이 '걸리는 날' 이하면 🔴, '걸리는 날+여유' 이하면 🟠, 그보다 7일 안이면 🟡.</div></details></div>`;
+}
+function roBadge(it) {
+  const r = (window._roMap || {})[roKey(it.product, it.option)];
+  return r && r.level !== 'ok' ? `<span class="roBadge ${r.level}" title="${RO_LV[r.level][1]}">${RO_LV[r.level][0]} ${roLeftTxt(r)}</span>` : '';
+}
+window.roSet = function () {
+  const n = (id, d) => { const v = Number((document.getElementById(id) || {}).value); return isFinite(v) && v >= 0 ? v : d; };
+  roSavePrefs({ lead: Math.max(1, n('roLead', RO_DEF.lead)), safety: n('roSafety', RO_DEF.safety), cover: Math.max(1, n('roCover', RO_DEF.cover)) });
+  roRerender();
+};
+function roRerender() { if (DL.tab === 'inv') renderShip(); }
 function paneInv() {
   let h = mbBox();
   if (DL.inv.length || (DL.hist || []).length) {
@@ -1963,6 +2033,7 @@ function paneInv() {
       : `<p class="muted" style="margin:0 0 8px;font-size:12.5px">사무실로 보낼 물건을 등록하면 강사가 검수 후 보관해요.</p>
          <button class="btn" onclick="inbToggle()">➕ 입고 등록하기</button>`}
     </div>`;
+  h += roBoxHtml(DL.inv, DL.hist, esc, plainName);   // 🛒 재주문 알림(12-08)
   h += `<div class="sec">📦 현재 재고</div>`;
   h += DL.inv.length
     ? `<div class="card" style="padding:6px 12px"><table class="tbl">
@@ -1977,7 +2048,7 @@ function paneInv() {
             ? `<div class="invSite"><a href="#" data-site="${esc(it.site)}" onclick="openBuySite(this.dataset.site);return false;">🔗 ${esc(it.site)}</a></div>`
             : `<div class="invSite">🔗 ${esc(it.site)}</div>`) : ''}${it.expiry ? `<div class="muted" style="font-size:11.5px">📅 유통기한 ${esc(it.expiry)}</div>` : ''}
           ${retCanOf(it) > 0 ? `<div style="margin-top:4px"><button class="btn mini ghost" onclick="srOpen(${DL.inv.indexOf(it)})">↩️ 구매처 반품</button></div>` : ''}</td>
-          <td class="n ${send <= 0 ? 'zero' : ''}">${send}${Number(it.reserved) > 0 ? `<div class="rsv">대기 ${it.reserved}</div>` : ''}${Number(it.retHold) > 0 ? `<div class="rsv">반품대기 ${it.retHold}</div>` : ''}${Number(it.pending) > 0 ? `<div class="pend">검수대기 ${it.pending}</div>` : ''}</td></tr>`;
+          <td class="n ${send <= 0 ? 'zero' : ''}">${send}${roBadge(it)}${Number(it.reserved) > 0 ? `<div class="rsv">대기 ${it.reserved}</div>` : ''}${Number(it.retHold) > 0 ? `<div class="rsv">반품대기 ${it.retHold}</div>` : ''}${Number(it.pending) > 0 ? `<div class="pend">검수대기 ${it.pending}</div>` : ''}</td></tr>`;
       }).join('') + `<tr id="invNone1" style="display:none"><td colspan="2" class="muted">검색과 일치하는 재고가 없어요.</td></tr>`
       + `</tbody></table></div>`
     : `<div class="empty">아직 등록된 재고가 없어요.<br>위에서 입고 등록을 하면 강사 검수 후 반영돼요.</div>`;
@@ -3537,6 +3608,7 @@ window.mGuide = function () {
       <ol><li>구매처에서 살 때 배송지를 <b>사무실 주소 + 내 사서함번호</b>로 적어요.</li>
       <li><b>재고관리 → 입고 등록</b>으로 무엇을 몇 개 보냈는지 알려 주세요.</li>
       <li>도착하면 물류담당자가 <b>검수</b>하고 내 재고에 올려요.</li>
+      <li><b>🛒 재주문 알림</b> — 재고관리 맨 위에 <b>며칠 뒤 떨어질지</b>·<b>추천 주문 개수</b>. 🟠이면 지금 주문할 때!</li>
       <li>물건에 문제가 있으면 <b>사진과 안내</b>가 와요. 필요하면 <b>↩️ 구매처 반품</b>을 하세요.</li></ol>
       ${go2('inv', '📦 재고관리')}`)}
     ${sec('④ 🚚 고객에게 보내기 — 배송요청 · 반품', `

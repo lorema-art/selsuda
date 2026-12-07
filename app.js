@@ -2000,6 +2000,68 @@ window.roSet = function () {
   roSavePrefs({ lead: Math.max(1, n('roLead', RO_DEF.lead)), safety: n('roSafety', RO_DEF.safety), cover: Math.max(1, n('roCover', RO_DEF.cover)) });
   roRerender();
 };
+// ══════════ ⏰ 유통기한 알림 (12-08) — 남은 날 + 지금 판매 속도로 '유통기한 전에 다 팔 수 있나' ══════════
+const EX_DEF = { warn: 180, stop: 60 };   // 알림 기준(유통기한 N일 이내) · 판매 마감(유통기한 N일 전까지는 팔아야 함)
+function exPrefs() { try { return Object.assign({}, EX_DEF, JSON.parse(localStorage.getItem('exPrefs') || 'null') || {}); } catch (_) { return Object.assign({}, EX_DEF); } }
+function exDate(s) {
+  const m = String(s || '').match(/(\d{4})\D+(\d{1,2})(?:\D+(\d{1,2}))?/);
+  if (m) return new Date(+m[1], +m[2] - 1, +(m[3] || 1)).getTime();
+  return NaN;
+}
+// → [{it, dte(유통기한까지 남은 날), sellDays(판매 마감까지), stock, rate, sellable, left, level}] 알림 대상만, 급한 순
+function exCalc(items, hist, pf, now) {
+  pf = pf || exPrefs(); now = now || Date.now();
+  const DAY = 864e5, t0 = new Date(now); t0.setHours(0, 0, 0, 0);
+  const rates = {}; roCalc(items, hist, roPrefs(), now).forEach(r => { rates[roKey(r.it.product, r.it.option)] = r.rate; });
+  const out = [];
+  (items || []).forEach(it => {
+    const stock = Math.max(0, Number(it.qty) || 0), e = exDate(it.expiry); if (!stock || !(e > 0)) return;
+    const dte = Math.round((e - t0.getTime()) / DAY), sellDays = dte - Number(pf.stop);
+    const rate = rates[roKey(it.product, it.option)] || 0;
+    const sellable = Math.max(0, Math.floor(rate * Math.max(0, sellDays))), left = Math.max(0, stock - sellable);
+    let level = '';
+    if (dte < 0) level = 'gone';
+    else if (sellDays <= 0) level = 'stop';
+    else if (dte <= Number(pf.warn)) level = left > 0 ? 'risk' : 'watch';
+    else if (dte <= 365 && left > 0) level = 'slow';
+    if (level) out.push({ it, dte, sellDays, stock, rate, sellable, left, level });
+  });
+  const ord = { gone: 0, stop: 1, risk: 2, slow: 3, watch: 4 };
+  return out.sort((a, b) => ord[a.level] - ord[b.level] || a.dte - b.dte);
+}
+const EX_LV = { gone: ['⛔', '유통기한 지남 — 팔면 안 돼요'], stop: ['🔴', '판매 마감 지남'], risk: ['🟠', '유통기한 전에 다 못 팔 것 같아요'],
+  slow: ['🟡', '이 속도면 남아요'], watch: ['🟢', '유통기한 가깝지만 다 팔 수 있어요'] };
+function exBoxHtml(items, hist, E, NM) {
+  const pf = exPrefs(), rs = exCalc(items, hist, pf);
+  window._exMap = {}; rs.forEach(r => { window._exMap[roKey(r.it.product, r.it.option)] = r; });
+  if (!(items || []).some(it => exDate(it.expiry) > 0 && Number(it.qty) > 0)) return '';
+  const hot = rs.filter(r => r.level !== 'watch');
+  const row = r => { const lv = EX_LV[r.level];
+    const tip = r.level === 'gone' ? '폐기하거나 물류담당자에게 문의하세요'
+      : r.level === 'stop' ? `유통기한 ${r.dte}일 남아 손님이 받기엔 짧아요 — 할인 처분·구매처 반품을 알아보세요`
+      : r.rate > 0 ? `하루 ${r.rate < 1 ? r.rate.toFixed(1) : Math.round(r.rate * 10) / 10}개 팔림 → 판매 마감까지 약 ${r.sellable}개 팔고 <b>${r.left}개 남아요</b>`
+      : `최근 30일 판매가 없어요 → <b>${r.left}개 그대로 남을 수 있어요</b>`;
+    return `<div class="roRow ex ${r.level}"><div class="roName">${lv[0]} <b>${E(NM(r.it.product))}</b>${r.it.option ? ` · ${E(r.it.option)}` : ''}
+      <div class="roSub">${lv[1]} · 유통기한 ${E(r.it.expiry)} (${r.dte < 0 ? -r.dte + '일 지남' : r.dte + '일 남음'}) · 재고 ${r.stock}개<br>${tip}</div></div></div>`; };
+  return `<div class="roBox exBox">
+    <div class="roHead">⏰ 유통기한 알림 ${hot.length ? `— <b>${hot.length}개</b> 상품을 챙겨 주세요` : '— 걱정할 상품 없어요 ✅'}</div>
+    ${hot.length ? hot.map(row).join('') : `<div class="roSub">유통기한 ${pf.warn}일 안에 드는 상품이 없거나, 지금 속도로 다 팔 수 있어요.</div>`}
+    ${hot.some(r => r.left > 0 && r.level !== 'gone') ? `<div class="roSub" style="margin-top:6px">💡 남을 것 같은 상품은 가격을 조금 내리거나, 2주 넘게 안 나가면 <b>💸 매입요청</b>도 할 수 있어요.</div>` : ''}
+    <details class="roSet"><summary>⚙ 알림 기준 (유통기한 ${pf.warn}일 안 · 유통기한 ${pf.stop}일 전 판매 마감)</summary>
+      <div class="roSetRow"><label>유통기한<input id="exWarn" type="number" min="1" value="${pf.warn}" onchange="exSet()">일 안이면 알림</label>
+      <label>유통기한<input id="exStop" type="number" min="0" value="${pf.stop}" onchange="exSet()">일 전까지 팔기</label></div>
+      <div class="roSub">손님이 받았을 때 유통기한이 너무 짧으면 클레임이 나요. '판매 마감'이 지나면 🔴로 알려요.<br>
+      판매 속도는 🛒 재주문 알림과 같은 최근 30일 출고량이에요. 유통기한은 들어온 물건 중 가장 빠른 날짜예요.</div></details></div>`;
+}
+function exBadge(it) {
+  const r = (window._exMap || {})[roKey(it.product, it.option)];
+  return r && r.level !== 'watch' ? `<span class="roBadge ${r.level === 'slow' ? '' : 'late'}" title="${EX_LV[r.level][1]}">${EX_LV[r.level][0]}${r.left > 0 && r.level !== 'gone' ? ' ' + r.left + '개 남을 듯' : ''}</span>` : '';
+}
+window.exSet = function () {
+  const n = (id, d) => { const v = Number((document.getElementById(id) || {}).value); return isFinite(v) && v >= 0 ? v : d; };
+  try { localStorage.setItem('exPrefs', JSON.stringify({ warn: Math.max(1, n('exWarn', EX_DEF.warn)), stop: n('exStop', EX_DEF.stop) })); } catch (_) {}
+  roRerender();
+};
 function roRerender() { if (DL.tab === 'inv') renderShip(); }
 function paneInv() {
   let h = mbBox();
@@ -2034,6 +2096,7 @@ function paneInv() {
          <button class="btn" onclick="inbToggle()">➕ 입고 등록하기</button>`}
     </div>`;
   h += roBoxHtml(DL.inv, DL.hist, esc, plainName);   // 🛒 재주문 알림(12-08)
+  h += exBoxHtml(DL.inv, DL.hist, esc, plainName);   // ⏰ 유통기한 알림(12-08)
   h += `<div class="sec">📦 현재 재고</div>`;
   h += DL.inv.length
     ? `<div class="card" style="padding:6px 12px"><table class="tbl">
@@ -2046,7 +2109,7 @@ function paneInv() {
           ${it.memo ? `<div class="invMemo">📝 ${esc(it.memo)}</div>` : ''}
           ${it.site ? (siteUrlOf(it.site)
             ? `<div class="invSite"><a href="#" data-site="${esc(it.site)}" onclick="openBuySite(this.dataset.site);return false;">🔗 ${esc(it.site)}</a></div>`
-            : `<div class="invSite">🔗 ${esc(it.site)}</div>`) : ''}${it.expiry ? `<div class="muted" style="font-size:11.5px">📅 유통기한 ${esc(it.expiry)}</div>` : ''}
+            : `<div class="invSite">🔗 ${esc(it.site)}</div>`) : ''}${it.expiry ? `<div class="muted" style="font-size:11.5px">📅 유통기한 ${esc(it.expiry)}${exBadge(it)}</div>` : ''}
           ${retCanOf(it) > 0 ? `<div style="margin-top:4px"><button class="btn mini ghost" onclick="srOpen(${DL.inv.indexOf(it)})">↩️ 구매처 반품</button></div>` : ''}</td>
           <td class="n ${send <= 0 ? 'zero' : ''}">${send}${roBadge(it)}${Number(it.reserved) > 0 ? `<div class="rsv">대기 ${it.reserved}</div>` : ''}${Number(it.retHold) > 0 ? `<div class="rsv">반품대기 ${it.retHold}</div>` : ''}${Number(it.pending) > 0 ? `<div class="pend">검수대기 ${it.pending}</div>` : ''}</td></tr>`;
       }).join('') + `<tr id="invNone1" style="display:none"><td colspan="2" class="muted">검색과 일치하는 재고가 없어요.</td></tr>`
@@ -3609,6 +3672,7 @@ window.mGuide = function () {
       <li><b>재고관리 → 입고 등록</b>으로 무엇을 몇 개 보냈는지 알려 주세요.</li>
       <li>도착하면 물류담당자가 <b>검수</b>하고 내 재고에 올려요.</li>
       <li><b>🛒 재주문 알림</b> — 재고관리 맨 위에 <b>며칠 뒤 떨어질지</b>·<b>추천 주문 개수</b>. 🟠이면 지금 주문할 때!</li>
+      <li><b>⏰ 유통기한 알림</b> — 유통기한 전에 <b>다 팔 수 있는지</b>·<b>몇 개 남을지</b> 미리 알려 줘요.</li>
       <li>물건에 문제가 있으면 <b>사진과 안내</b>가 와요. 필요하면 <b>↩️ 구매처 반품</b>을 하세요.</li></ol>
       ${go2('inv', '📦 재고관리')}`)}
     ${sec('④ 🚚 고객에게 보내기 — 배송요청 · 반품', `

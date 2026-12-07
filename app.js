@@ -3325,13 +3325,44 @@ function dealClaimNotify() {
   if (n) toast(`🙋 찜한 상품 ${n}개 — 마진변동을 확인하세요 (내 찜)`);
   try { localStorage.setItem('dealClaimAlertSeen', JSON.stringify(seen)); } catch (_) {}
 }
+// ── 📦 공급처 특가 매입 알림(12-08): 택배관리 재고 이름을 같이 보내 '내 재고 상품'이 특가에 떴는지 받는다(PC와 같음) ──
+let _mDealInv = null, _mDealInvLoading = false;
+function mDealInvItems() {
+  if (DL && DL.inv && DL.inv.length) return DL.inv;
+  const c = store.get(mDlCacheKey(), null);
+  return (c && c.inv && c.inv.items) || (_mDealInv || []);
+}
+function mDealStockNames() {
+  const items = mDealInvItems();
+  if (!items.length && !_mDealInvLoading && BRAIN.deliveryUrl && session) {   // 재고관리를 안 열었으면 뒤에서 한 번 받아 둔다
+    _mDealInvLoading = true;
+    dlApi('getInventory').then(d => { if (d && d.ok && (d.items || []).length) { _mDealInv = d.items; refreshDealsQuietly(true); } }).catch(() => {});
+  }
+  return [...new Set(items.map(x => String(x.product || '').trim()).filter(Boolean))].slice(0, 1500);
+}
+const dealsApi = () => api('getDeals', { stock: mDealStockNames() });
+function dealStockLine(it) {
+  if (!it.stock) return '';
+  const s = it.stockName ? (mDealInvItems().find(x => String(x.product || '').trim() === it.stockName) || { product: it.stockName }) : null;
+  if (!s) return `<div class="dealStockLine">📦 내 창고 재고와 같은 상품 — 찜하면 상품명이 열려요</div>`;
+  return `<div class="dealStockLine">📦 내 재고 <b>${esc(plainName(s.product))}</b>${s.price ? ` · 내 공급가 ${esc(String(s.price))}` : ''}${s.qty != null ? ` · 남은 ${Math.max(0, Number(s.qty) || 0)}개` : ''}</div>`;
+}
+function dealStockToast() {   // 새로 뜬 '내 재고 특가'가 있으면 한 번 알려 준다(같은 상품은 7일에 한 번)
+  const xs = (DEALS.items || []).filter(x => x.stock && !x.bundle && !dealIsLoss(x)); if (!xs.length) return;
+  let seen = {};
+  try { seen = JSON.parse(localStorage.getItem('dealStockSeen') || '{}') || {}; } catch (_) { seen = {}; }
+  const cutoff = Date.now() - 7 * 86400000; Object.keys(seen).forEach(k => { if (seen[k] < cutoff) delete seen[k]; });
+  let n = 0; xs.forEach(it => { const k = `${it.market}|${it.goodscode}`; if (!seen[k]) { seen[k] = Date.now(); n++; } });
+  if (n) toast(`📦 내 재고 상품 ${n}개가 오늘 특가예요 (📦 내 재고)`);
+  try { localStorage.setItem('dealStockSeen', JSON.stringify(seen)); } catch (_) {}
+}
 // 캐시로 먼저 띄운 뒤 뒤에서 새로 받아온다. 내용이 그대로면 화면을 건드리지 않는다
-async function refreshDealsQuietly() {
+async function refreshDealsQuietly(force) {
   let d = null;
-  try { d = await api('getDeals'); } catch (_) { return; }
+  try { d = await dealsApi(); } catch (_) { return; }
   if (!d || !d.ok) return;
   if (!d.items || !d.items.length) return;        // 빈 목록(콜드 스타트)은 무시 — 보던 목록을 지우지 않는다
-  const changed = String(d.updatedAt || '') !== String(DEALS.updatedAt || '');
+  const changed = force || String(d.updatedAt || '') !== String(DEALS.updatedAt || '');
   DEALS.items = d.items || []; DEALS.updatedAt = d.updatedAt || ''; DEALS.myClaims = d.myClaims || []; DEALS.claimMax = d.claimMax || 3; DEALS.myQuota = d.myQuota || null;
   if (changed && document.getElementById('dealListMark')) renderDeals();
 }
@@ -3343,7 +3374,7 @@ async function viewDeals() {
   // 두뇌가 차가우면 404 오류나 빈 목록(딜 0개)이 오기도 한다 → 최대 3번까지 다시 시도
   let d = null, err = '';
   for (let i = 0; i < 3; i++) {
-    try { d = await api('getDeals'); }
+    try { d = await dealsApi(); }
     catch (e) { err = (e && e.message) ? e.message : '연결이 불안정해요.'; d = null; }
     if (d && d.ok && d.items && d.items.length) { err = ''; break; }   // 정상(딜 있음)
     if (i < 2) { await new Promise(r => setTimeout(r, 1500)); }        // 오류·빈목록이면 잠시 뒤 재시도
@@ -3365,6 +3396,7 @@ async function viewDeals() {
   DEALS.items = d.items || []; DEALS.updatedAt = d.updatedAt || ''; DEALS.myClaims = d.myClaims || []; DEALS.claimMax = d.claimMax || 3; DEALS.myQuota = d.myQuota || null;
   renderDeals();
   dealClaimNotify();
+  dealStockToast();
 }
 function renderDeals() {
   const items = DEALS.items;
@@ -3386,7 +3418,9 @@ function renderDeals() {
   const nNew = plain.filter(dealNewbie).length, myN = (DEALS.myClaims || []).length;
   const myAlert = (DEALS.myClaims || []).filter(c => dealClaimAlert(c)).length;
   h += `<div class="dealSteps">마진 남는 상품은 <b>🔒 찜한 분(선착순 ${dealClaimMax()}명)께만 상품명·링크가 열려요.</b> 누르면 <b>찜하기 → 확인 → 등록</b> 순서로 안내해요.</div>` + dealRuleHtml(DEALS);
-  h += `<div class="chips" style="margin:10px 0">${chip('all', `전체 ${plain.length}`)}${nNew ? chip('newbie', `⭐ 초보 추천 ${nNew}`) : ''}${chip('mine', `🙋 내 찜 ${DEALS.myQuota ? `${DEALS.myQuota.held}/${DEALS.myQuota.heldMax}` : myN}${myAlert ? ` ⚠${myAlert}` : ''}`)}${chip('hot', `🔥 핫딜 ${nHot}`)}${nLow ? chip('low', `📉 최저가 ${nLow}`) : ''}${nWin ? chip('win', `💰 마진 ${nWin}`) : ''}${bundles.length ? chip('bundle', `📦 모음전 ${bundles.length}`) : ''}</div>`;
+  const nStock = plain.filter(x => x.stock).length;
+  if (nStock && DEALS.filter !== 'stock') h += `<div class="dealStockBar" onclick="setDealFilter('stock')">📦 <b>내 재고 상품 ${nStock}개</b>가 오늘 특가예요 <u>보기</u></div>`;
+  h += `<div class="chips" style="margin:10px 0">${chip('all', `전체 ${plain.length}`)}${nStock ? chip('stock', `📦 내 재고 ${nStock}`) : ''}${nNew ? chip('newbie', `⭐ 초보 추천 ${nNew}`) : ''}${chip('mine', `🙋 내 찜 ${DEALS.myQuota ? `${DEALS.myQuota.held}/${DEALS.myQuota.heldMax}` : myN}${myAlert ? ` ⚠${myAlert}` : ''}`)}${chip('hot', `🔥 핫딜 ${nHot}`)}${nLow ? chip('low', `📉 최저가 ${nLow}`) : ''}${nWin ? chip('win', `💰 마진 ${nWin}`) : ''}${bundles.length ? chip('bundle', `📦 모음전 ${bundles.length}`) : ''}</div>`;
   // 카테고리 필터 — 있는 것만(개수와 함께)
   const CAT_ORDER = ['뷰티', '건강식품', '식품', '생활', '기타'];
   const catCount = {};
@@ -3397,6 +3431,7 @@ function renderDeals() {
   h += `<div class="chips" style="margin:-2px 0 10px">${catChips}</div>`;
   let list = plain;
   if (DEALS.filter === 'hot') list = plain.filter(x => x.hot);
+  if (DEALS.filter === 'stock') list = plain.filter(x => x.stock);
   if (DEALS.filter === 'low') list = plain.filter(x => x.low);
   if (DEALS.filter === 'bundle') list = bundles;
   if (DEALS.filter === 'win') list = plain.filter(x => (dealBestMargin(x) || 0) > 0)
@@ -3418,9 +3453,9 @@ function renderDeals() {
         <div class="dealNm${it.locked ? ' dealLocked' : ''}">${esc(it.name)}${it.locked && it.category ? ` <i>· ${esc(it.category)}</i>` : ''}</div>
         <div class="dealMt"><b>${it.price ? Number(it.price).toLocaleString() + '원' : ''}</b>${dealCardLine(it)}
           ${it.market ? `<span class="tagMkt">${esc(it.market)}</span>` : ''}
-          ${it.low ? `<span class="tagLow">📉 3개월 최저가</span>` : (it.hot ? `<span class="tagHot">🔥 핫딜</span>` : '')}${dealClaimTags(it)}
+          ${it.stock ? `<span class="tagStock">📦 내 재고</span>` : ''}${it.low ? `<span class="tagLow">📉 3개월 최저가</span>` : (it.hot ? `<span class="tagHot">🔥 핫딜</span>` : '')}${dealClaimTags(it)}
         </div>
-        ${dealNaverLine(it)}
+        ${dealNaverLine(it)}${dealStockLine(it)}
       </div>
       <span class="dealAct">
         <button class="dealCalc" onclick="event.stopPropagation();dealToMargin('${esc(it.goodscode)}')">💰</button>
@@ -3693,6 +3728,7 @@ window.mGuide = function () {
       ${go2('buy', '🛒 구매대행')} ${go2('gb', '🤝 공동구매')} ${go2('br', '💸 매입요청')}`)}
     ${sec('⑦ 🔎 소싱 도구', `
       <ul><li><b>🏷️ 오늘의 할인</b> — 오픈마켓 할인 상품을 <b>마진과 함께</b> 보여 줘요. 찜은 하루 3개.</li>
+      <li><b>📦 내 재고 특가</b> — 택배관리 재고와 같은 상품이 할인에 뜨면 <b>📦 내 재고</b> 표시.</li>
       <li><b>📈 가격추이</b> — 네이버 최저가 흐름(최대 6개월), <b>목표가</b> 아래로 떨어지면 알림.</li>
       <li><b>🧮 사입 계산기</b> — 사 오기 전에 <b>3개월 최저가까지 떨어져도</b> 남는지, 넘으면 안 되는 <b>안전 매입가</b>를 계산.</li>
       <li><b>🚫 소싱주의</b> — 위수탁 신고가 들어오는 브랜드·제품. <b>위탁 소싱 전에 꼭 검색</b>!</li>

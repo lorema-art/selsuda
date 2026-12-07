@@ -874,7 +874,7 @@ function mDlApply(inv, ship, bal) {
   DL.srets = (inv && inv.stockReturns) || [];
   DL.notice = (inv && inv.notice) || '';
   DL.mb = (inv && inv.mailbox) || '';
-  DL.ship = dlSortNewest((ship && ship.items) || [])   /* 취소건도 회색 '취소됨'으로 보여줌(11-11) */;
+  DL.ship = dlSortNewest(((ship && ship.items) || []).concat(window._mDlOld || []))   /* 취소건도 회색 '취소됨'으로 보여줌(11-11) · 12-07 예전 내역 합침 */;
   DL.bal = bal && bal.ok ? bal : null;
 }
 function mDlBar(html) {
@@ -906,7 +906,7 @@ async function viewShip() {
     DL.srets = (inv && inv.stockReturns) || [];
     DL.notice = (inv && inv.notice) || '';
     DL.mb = (inv && inv.mailbox) || '';
-    DL.ship = dlSortNewest((ship && ship.items) || [])   /* 취소건도 회색 '취소됨'으로 보여줌(11-11) */;
+    DL.ship = dlSortNewest(((ship && ship.items) || []).concat(window._mDlOld || []))   /* 취소건도 회색 '취소됨'으로 보여줌(11-11) · 12-07 예전 내역 합침 */;
     DL.bal = bal && bal.ok ? bal : null;
   } catch (_) { $('pane').innerHTML = `<div class="empty">연결에 실패했어요.</div>`; return; }
   if (!isDlTab()) return;   // 기다리는 사이 다른 탭으로 옮겼으면 덮어쓰지 않음
@@ -931,6 +931,18 @@ function renderShip() {
   if (DL.tab === 'ship') { try { dlInfo(); } catch (_) {} }
 }
 window.dlTab = (t) => { go(t === 'inv' ? 'inv' : 'ship'); };
+// 🗂 12-07 예전 내역 보기: 30일 지난 완료건(보관 탭)은 눌렀을 때만 받아 목록에 합침(PC와 같은 getOldShipments)
+window.mDlLoadOld = async (btn) => {
+  if (btn) { btn.disabled = true; btn.textContent = '예전 내역 불러오는 중…'; }
+  try {
+    const d = await dlApi('getOldShipments');
+    if (!d || !d.ok) throw new Error('fail');
+    if (!(d.items || []).length) { if (btn) btn.textContent = '30일 지난 예전 내역이 없어요'; return; }
+    window._mDlOld = d.items;
+    DL.ship = dlSortNewest(DL.ship.filter(s => !s.archived).concat(d.items));
+    renderShip();
+  } catch (_) { if (btn) { btn.disabled = false; btn.textContent = '🗂 예전 내역 다시 불러오기 (연결이 불안정해요)'; } }
+};
 // ⚡ 당일 검수 요청(12-02 루크) — PC와 같은 두뇌·규칙: 입고 1건당 5,000원 즉시 차감, 오후 3시 마감, 검수 전 취소 시 환불
 let _mRush = null;
 // 속도(12-03 루크 "켜지는데 너무 느려"): 배송 화면이 이미 받아 둔 입고 기록(DL.hist)·잔액으로 바로 그리고,
@@ -2037,6 +2049,8 @@ function paneShip() {
     </div>`;
   }).join('') : `<div class="empty">${DL.ship.length ? '조건에 맞는 배송요청이 없어요.' : '아직 배송요청이 없어요.'}</div>`;
   if (DL.ship.length) h += `<p class="muted" style="margin:8px 2px 0;font-size:12px">${shown.length}건 표시 중 (전체 ${DL.ship.length}건)</p>`;
+  h += window._mDlOld ? `<p class="muted" style="margin:8px 2px 0;font-size:12px">🗂 30일 지난 예전 내역 ${window._mDlOld.length}건 포함</p>`
+    : `<button class="btn ghost" style="width:100%;margin:10px 0 0" onclick="mDlLoadOld(this)">🗂 예전 내역 보기 (30일 지난 발송완료·취소 건)</button>`;
   return h;
 }
 // 배송 목록 정렬용 시각 — 서버가 옛 버전이면 'Wed Aug 26 2026…' 로 올 수 있어 앱에서도 정규화한다

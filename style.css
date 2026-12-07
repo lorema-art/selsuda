@@ -452,3 +452,8 @@ label.btn{display:inline-flex;align-items:center;justify-content:center;cursor:p
 .roSetRow input { width: 56px; padding: 4px 6px; }
 .roBadge { display: inline-block; margin-left: 4px; font-size: 11px; font-weight: 700; border-radius: 999px; padding: 1px 7px; background: #fff4e0; color: #a05a00; white-space: nowrap; }
 .roBadge.out, .roBadge.late { background: #fdecea; color: #b3261e; }
+
+/* 📦 공급처 특가 매입 알림 (12-08) */
+.tagStock{color:#fff;background:#0f766e;border-radius:5px;padding:1px 6px;font-weight:700}
+.dealStockLine{font-size:12px;color:#0f766e;margin-top:3px}
+.dealStockBar{background:#e6f6f3;border:1px solid #b7e4dc;color:#0f5d56;border-radius:10px;padding:8px 12px;margin:8px 0;font-size:13px}

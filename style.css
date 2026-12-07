@@ -434,3 +434,21 @@ label.btn{display:inline-flex;align-items:center;justify-content:center;cursor:p
 .bcFact { background: #faf9fd; border: 1px solid #efeaf8; border-radius: 12px; padding: 10px 12px; margin-top: 6px; display: flex; flex-direction: column; gap: 2px; }
 .bcFact span { font-size: 12px; color: #6b6f80; } .bcFact b { font-size: 17px; } .bcFact small { font-size: 11.5px; color: #8a8fa0; }
 .bcFact em { font-style: normal; font-weight: 700; } .bcFact .bad { color: #b3261e; }
+
+/* 🛒 재주문 알림 (12-08) */
+.roBox { background: #fffaf0; border: 1px solid #f4dfb8; border-radius: 12px; padding: 10px 12px; margin: 10px 0 12px; }
+.roHead { font-weight: 700; margin-bottom: 6px; }
+.roRow { display: flex; justify-content: space-between; gap: 10px; padding: 7px 0; border-top: 1px dashed #efdcb8; }
+.roRow:first-of-type { border-top: 0; }
+.roName { flex: 1; min-width: 0; }
+.roSub { font-size: 12px; color: #7a6a50; margin-top: 2px; line-height: 1.6; }
+.roOrd { text-align: right; font-size: 11.5px; color: #8a6d3b; white-space: nowrap; }
+.roOrd b { display: block; font-size: 15px; color: #b45309; }
+.roRow.out .roSub b, .roRow.late .roSub b { color: #b91c1c; }
+.roSet { margin-top: 6px; font-size: 12.5px; }
+.roSet summary { cursor: pointer; color: #8a6d3b; }
+.roSetRow { display: flex; flex-wrap: wrap; gap: 8px 14px; margin: 8px 0 4px; }
+.roSetRow label { display: flex; align-items: center; gap: 4px; }
+.roSetRow input { width: 56px; padding: 4px 6px; }
+.roBadge { display: inline-block; margin-left: 4px; font-size: 11px; font-weight: 700; border-radius: 999px; padding: 1px 7px; background: #fff4e0; color: #a05a00; white-space: nowrap; }
+.roBadge.out, .roBadge.late { background: #fdecea; color: #b3261e; }

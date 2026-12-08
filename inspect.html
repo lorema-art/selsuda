@@ -291,14 +291,16 @@ window.returnsView = async function (q) {
     <div id="retList"></div>`;
   returnsFilter(q || '');
 };
+// 👤 12-08 루크 '누구 건지 알 수가 없네': 회수할 분(고객)·연락처·주소
+function retWho(x) { return (x.recv || x.phone || x.addr) ? `<div style="margin:4px 0;padding:6px 8px;background:#f4f6fb;border-radius:8px;font-size:13px">👤 <b>${esc(x.recv || '(이름 없음)')}</b>${x.phone ? ' · ' + esc(x.phone) : ''}${x.addr ? '<br>📍 ' + esc(x.addr) : ''}</div>` : ''; }
 window.returnsFilter = function (q) {
   const el = $('retList'); if (!el) return;
   const n = String(q || '').toUpperCase().replace(/[\s-]+/g, '');
-  const list = RETS.map((x, i) => ({ x, i })).filter(({ x }) => !n || (String(x.inv) + '|' + x.mb + '|' + x.name + '|' + x.product + '|' + x.option).toUpperCase().replace(/[\s-]+/g, '').indexOf(n) >= 0);
+  const list = RETS.map((x, i) => ({ x, i })).filter(({ x }) => !n || (String(x.inv) + '|' + x.mb + '|' + x.name + '|' + x.product + '|' + x.option + '|' + (x.recv || '') + '|' + (x.phone || '') + '|' + (x.addr || '')).toUpperCase().replace(/[\s-]+/g, '').indexOf(n) >= 0);
   el.innerHTML = list.length ? list.map(({ x, i }) => `<div class="card" style="padding:10px;margin:6px 0">
       <span class="mb">${esc(x.mb || '번호없음')}</span>${esc(x.name)} <span class="muted">· 접수 ${esc(String(x.at).slice(5, 16))}</span><br>
       <b>${esc(x.product)}</b>${x.option ? ' · ' + esc(x.option) : ''} · ${x.qty}개<br>
-      <span class="muted">${x.inv ? '반품송장 ' + esc(x.inv) + (x.courier ? ' (' + esc(x.courier) + ')' : '') : '반품송장 아직 없음'}${x.reason ? ' · ' + esc(x.reason) : ''}</span>
+      ${retWho(x)}<span class="muted">${x.inv ? '반품송장 ' + esc(x.inv) + (x.courier ? ' (' + esc(x.courier) + ')' : '') : '반품송장 아직 없음'}${x.reason ? ' · ' + esc(x.reason) : ''}</span>
       <button class="btn pink" style="margin:8px 0 0" id="ra${i}" onclick="returnArrive(${i})">📦 도착 확인</button></div>`).join('')
     : `<div class="card muted">${n ? '찾는 반품이 없어요.' : '도착을 기다리는 고객반품이 없어요 🎉'}</div>`;
 };
@@ -310,7 +312,7 @@ window.returnArrive = function (i) {
   $('main').innerHTML = `<button class="back" onclick="returnsView(($('rq0')||{}).value)">← 반품 목록</button>
     <div class="card"><span class="mb">${esc(x.mb || '번호없음')}</span>${esc(x.name)}<br>
       <b>${esc(x.product)}</b>${x.option ? ' · ' + esc(x.option) : ''} · ${x.qty}개<br>
-      <span class="muted">${x.inv ? '반품송장 ' + esc(x.inv) : '반품송장 없음'}${x.reason ? ' · 반품사유: ' + esc(x.reason) : ''}</span></div>
+      ${retWho(x)}<span class="muted">${x.inv ? '반품송장 ' + esc(x.inv) : '반품송장 없음'}${x.reason ? ' · 반품사유: ' + esc(x.reason) : ''}</span></div>
     <div class="card"><label style="margin-top:0">📷 반품 상품 사진 (상태가 보이게 — 개봉·파손·구성품)</label>
       <input id="rph" type="file" accept="image/*" capture="environment" multiple class="hidden" onchange="retAddPhotos(this.files)">
       <button type="button" class="btn ghost" style="margin-top:0" onclick="$('rph').click()">📷 사진 찍기 / 추가</button>

@@ -167,7 +167,7 @@ function enterMain() {
 let TABCFG = { hidden: new Set(), locked: new Set(), msg: null };
 // 시트의 탭 이름 → 폰 앱의 탭
 const TAB_MAP = {
-  '1:1컨설팅': 'coach', '질문하기': 'ask', '오늘의할인': 'deals', '마진계산기': 'margin', '구매대행': 'buy', '공동구매': 'gb', '매입요청': 'br', '건의사항': 'sg', '가격추이': 'pt', '사입계산기': 'bc', '온라인사무실': 'office', '소싱주의': 'warn', '주소지확인': 'addr'
+  '1:1컨설팅': 'coach', '질문하기': 'ask', '오늘의할인': 'deals', '마진계산기': 'margin', '구매대행': 'buy', '공동구매': 'gb', '매입요청': 'br', '건의사항': 'sg', '가격추이': 'pt', '사입계산기': 'bc', '뜨는상품': 'tr', '온라인사무실': 'office', '소싱주의': 'warn', '주소지확인': 'addr'
 };
 function tabKeyOf(tab) {                     // 폰 탭 → 시트 이름(되찾기)
   for (const k in TAB_MAP) if (TAB_MAP[k] === tab) return k;
@@ -211,7 +211,7 @@ function go(tab) {
   cur = tab;
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
   $('pane').scrollTop = 0;
-  ({ home: viewHome, coach: viewCoach, ask: viewAsk, ship: () => { DL.tab = 'ship'; viewShip(); }, inv: () => { DL.tab = 'inv'; viewShip(); }, buy: viewBuy, gb: viewGroupBuy, br: viewBuyin, sg: viewSuggest, pt: viewPriceTrend, bc: viewBuyCalc, office: viewOffice, warn: viewSWarn, addr: viewAddr, faq: viewFaq, margin: viewMargin, deals: viewDeals }[tab] || viewHome)();
+  ({ home: viewHome, coach: viewCoach, ask: viewAsk, ship: () => { DL.tab = 'ship'; viewShip(); }, inv: () => { DL.tab = 'inv'; viewShip(); }, buy: viewBuy, gb: viewGroupBuy, br: viewBuyin, sg: viewSuggest, pt: viewPriceTrend, bc: viewBuyCalc, tr: viewTrend, office: viewOffice, warn: viewSWarn, addr: viewAddr, faq: viewFaq, margin: viewMargin, deals: viewDeals }[tab] || viewHome)();
 }
 window.go = go;
 const loading = (t) => {
@@ -241,6 +241,7 @@ async function viewHome() {
       <button onclick="go('br')"><i>💸</i>매입요청</button>
       <button onclick="go('pt')"><i>📈</i>가격추이</button>
       <button onclick="go('bc')"><i>🧮</i>사입 계산기</button>
+      <button onclick="go('tr')"><i>🚀</i>뜨는 상품</button>
       <button onclick="go('addr')"><i>🏠</i>주소지 확인</button>
       <button onclick="go('warn')"><i>🚫</i>소싱주의</button>
       <button onclick="go('sg')"><i>💡</i>건의사항</button>
@@ -386,6 +387,61 @@ function startOfficeWatchM() {
 // ── 🚫 소싱주의 (11-02 루크) ─────────────────────
 //  강사가 메인시트 '소싱주의' 탭에 적은 위수탁 신고 브랜드·제품. 보기전용 + 검색 — PC와 같은 규칙.
 let SWARN = [];
+// ══════════ 🚀 뜨는 상품 (모바일, 12-08) — PC와 같은 데이터(두뇌 getTrends) ══════════
+const TR = { d: null, sec: 'now', cat: 'all', dealOnly: false, cats: [], list: [] };
+const TR_KIND = { new: ['🆕', '새로 진입', 'new'], steady: ['📈', '2주 연속 상승', 'steady'], up: ['⬆️', '급상승', 'up'], season: ['🗓️', '작년 이맘때 뜸', 'season'] };
+const trRankTxt = (n) => n ? `${n}위` : '200위 밖';
+async function viewTrend() {
+  if (!TR.d) loading();
+  let d = null;
+  try { d = await api('getTrends', {}); } catch (_) {}
+  if (cur !== 'tr') return;
+  if (!d || !d.ok) {
+    if (TR.d) return trRenderM();
+    $('pane').innerHTML = `<div class="empty">${d && /unknown action/i.test(String(d.error || '')) ? '아직 준비 중이에요. 강사가 업데이트하면 열려요.' : '불러오지 못했어요.'}<br><br><button class="btn mini" onclick="viewTrend()">다시 시도</button></div>`;
+    return;
+  }
+  TR.d = d; trRenderM();
+}
+window.trSetM = (k, v) => { if (k === 'sec') { TR.sec = v; TR.cat = 'all'; } if (k === 'cat') TR.cat = TR.cats[v] || 'all'; if (k === 'deal') TR.dealOnly = !TR.dealOnly; trRenderM(); };
+window.trNaverM = (i) => { const t = TR.list[i]; if (t) window.open('https://msearch.shopping.naver.com/search/all?query=' + encodeURIComponent(t.kw), '_blank', 'noopener'); };
+window.trOpenM = (i, j) => { const o = ((((TR.list[i] || {}).deals) || {}).open || [])[j]; if (o && o.url) window.open(o.url, '_blank', 'noopener'); };
+window.trDealsM = () => { DEALS.filter = 'trend'; go('deals'); };
+function trRenderM() {
+  const d = TR.d || {}, all = d.items || [];
+  const sec = all.filter(t => t.sec === TR.sec), cats = {};
+  sec.forEach(t => { cats[t.cat] = (cats[t.cat] || 0) + 1; }); TR.cats = Object.keys(cats);
+  const dn = t => ((t.deals || {}).openN || 0) + ((t.deals || {}).locked || 0);
+  let list = sec.filter(t => TR.cat === 'all' || t.cat === TR.cat);
+  if (TR.dealOnly) list = list.filter(dn);
+  list = list.slice().sort((a, b) => b.score - a.score); TR.list = list;
+  const chip = (on, js, t) => `<button class="chip ${on ? 'on' : ''}" onclick="${js}">${t}</button>`;
+  let h = `<div class="sec">🚀 뜨는 상품${d.updatedAt ? ` <span class="muted" style="font-weight:400;font-size:12px">· ${esc(d.updatedAt)}</span>` : ''}</div>
+    <p class="muted" style="font-size:13px;margin:0 2px 8px">네이버 데이터랩 <b>분야별 인기 검색어 순위</b>를 지난주·2주 전과 견줘, <b>요즘 검색이 갑자기 늘어난 키워드</b>를 모았어요.${d.range ? ` (기간 ${esc(d.range)})` : ''}</p>`;
+  if (!all.length) { $('pane').innerHTML = h + `<div class="empty">아직 모은 키워드가 없어요. 강사 PC가 하루 한 번 채워요.</div>`; return; }
+  const nDeal = sec.filter(dn).length;
+  h += `<div class="chips" style="margin:6px 0">${chip(TR.sec === 'now', "trSetM('sec','now')", `🔥 지금 뜨는 ${all.filter(t => t.sec === 'now').length}`)}${chip(TR.sec === 'season', "trSetM('sec','season')", `🗓️ 곧 뜰 것 ${all.filter(t => t.sec === 'season').length}`)}${nDeal ? chip(TR.dealOnly, "trSetM('deal')", `🏷️ 특가 있는 것 ${nDeal}`) : ''}</div>`;
+  h += `<div class="chips" style="margin:0 0 8px">${chip(TR.cat === 'all', "trSetM('cat',-1)", '전체')}${TR.cats.map((c, i) => chip(TR.cat === c, `trSetM('cat',${i})`, `${esc(c)} ${cats[c]}`)).join('')}</div>`;
+  h += TR.sec === 'season'
+    ? `<div class="trTip">🗓️ 작년 이맘때 <b>다음 2주 동안</b> 검색이 크게 늘었던 키워드예요${d.lyRange ? ` (작년 ${esc(d.lyRange)})` : ''}. 계절 상품은 뜨기 전에 미리 사 두면 좋아요.</div>`
+    : `<div class="trTip">💡 검색이 느는 키워드는 <b>파는 사람이 늘기 전</b>에 들어가야 남아요. 오래 갈 유행인지(📈 2주 연속), 반짝인지(🆕) 보고 수량을 정하세요.</div>`;
+  h += list.length ? list.map((t, i) => {
+    const k = TR_KIND[t.kind] || TR_KIND.up, dd = t.deals || {}, n = dn(t);
+    const rank = t.sec === 'season'
+      ? `작년 다음 2주 <b>${trRankTxt(t.r1)}</b> ← 그 전 주 ${trRankTxt(t.r2)} · 올해 지금 ${trRankTxt(t.r0)}`
+      : `이번 주 <b>${trRankTxt(t.r0)}</b> ← 지난주 ${trRankTxt(t.r1)} ← 2주 전 ${trRankTxt(t.r2)}`;
+    let deals = '';
+    if (n) {
+      deals = `<div class="trDeals"><b>🏷️ 오늘의 할인 특가 ${n}개</b>` + (dd.open || []).map((o, j) => `<a href="#" onclick="trOpenM(${i},${j});return false">${esc(o.market || '')} · ${esc(String(o.name).slice(0, 26))} <em>${(Number(o.cardPrice || o.price) || 0).toLocaleString()}원</em></a>`).join('')
+        + ((dd.openN || 0) > (dd.open || []).length ? `<span class="muted">외 ${dd.openN - dd.open.length}개</span>` : '')
+        + (dd.locked ? `<span class="trLock">🔒 마진 남는 특가 ${dd.locked}개 — 찜하면 상품명이 열려요</span>` : '')
+        + `<button class="btn mini ghost" onclick="trDealsM()">오늘의 할인에서 보기</button></div>`;
+    }
+    return `<div class="card trRow"><div class="trTop"><b class="trKw">${esc(t.kw)}</b><span class="trCat">${esc(t.cat)}</span><span class="trBadge ${k[2]}">${k[0]} ${k[1]}</span></div>
+      <div class="trRank">${rank}</div>${deals}<button class="btn mini ghost trNv" onclick="trNaverM(${i})">네이버에서 보기 ↗</button></div>`;
+  }).join('') : `<div class="empty">조건에 맞는 키워드가 없어요.</div>`;
+  $('pane').innerHTML = h;
+}
 async function viewSWarn() {
   loading();
   let d = null;
@@ -860,7 +916,7 @@ const dlSortByName = (arr) => (arr || []).slice().sort((a, b) =>
 const dlExpTs = (s) => { const m = String(s || '').match(/(\d{4})\D+(\d{1,2})(?:\D+(\d{1,2}))?/);
   return m ? new Date(+m[1], +m[2] - 1, +(m[3] || 1)).getTime() : Infinity; };
 // 재고를 유통기한 임박순으로(없는 건 맨 아래). 같은 날짜면 이름순(안정 정렬로 유지). 루크 요청 09-29.
-const dlSortByExpiry = (arr) => dlSortByName(arr).sort((a, b) => dlExpTs(a.expiry) - dlExpTs(b.expiry));
+const dlSortByExpiry = (arr) => dlSortByName(arr).sort((a, b) => (exNoExp(a) ? Infinity : dlExpTs(a.expiry)) - (exNoExp(b) ? Infinity : dlExpTs(b.expiry)));
 const fmtDT = (s) => String(s || '').replace('T', ' ').slice(0, 16);
 
 // 빨리 열기(10-15): 마지막으로 본 내용을 먼저 보여주고 뒤에서 최신으로 바꾼다(PC와 같은 방식).
@@ -2000,6 +2056,16 @@ window.roSet = function () {
   roSavePrefs({ lead: Math.max(1, n('roLead', RO_DEF.lead)), safety: n('roSafety', RO_DEF.safety), cover: Math.max(1, n('roCover', RO_DEF.cover)) });
   roRerender();
 };
+// 🏷️ 유통기한 무시 대상(12-08 루크): 생활용품·가전은 유통기한 칸에 '제조일자'가 들어갈 수 있다.
+//  → 상품명으로 자동 분류해 ⏰ 유통기한 알림·임박순 정렬·빨간 표시에서 뺀다. 칸에 '제조'라고 적힌 날짜도 같은 취급.
+function exNoExp(it) {
+  const e = String((it && it.expiry) || ''), n = String((it && it.product) || '') + ' ' + String((it && it.option) || '');
+  if (/제조|MFG|MFD/i.test(e)) return '제조일';
+  if (/가전|충전기|충전|케이블|어댑터|보조배터리|배터리|무선|블루투스|이어폰|헤드폰|헤드셋|스피커|마우스|키보드|USB|드라이기|드라이어|고데기|매직기|면도기|제모기|전동|전기|선풍기|서큘레이터|가습기|제습기|공기청정기|청소기|세척기|건조기|히터|온풍기|전기요|전기장판|믹서|블렌더|에어프라이어|밥솥|커피머신|전기포트|토스터|전자레인지|다리미|스타일러|마사지기|안마기|체중계|체온계|혈압계|조명|램프|LED|무드등|스탠드|리모컨|카메라|태블릿|모니터|미용기기|갈바닉|초음파/i.test(n)) return '가전';
+  if (/세제|섬유유연제|유연제|표백제|탈취제|방향제|제습제|디퓨저|사쉐|향초|캔들|화장지|휴지|키친타[올월]|물티슈|수세미|고무장갑|행주|지퍼백|위생백|위생랩|크린랩|쿠킹호일|쓰레기봉투|종량제|밀폐용기|수납|정리함|옷걸이|행거|선반|바구니|발매트|욕실매트|매트리스|러그|커튼|이불|베개|수건|타월|슬리퍼|욕실화|우산|칫솔|치실|면봉|젖꼭지|젖병|노리개|기저귀|샤워기|샤워헤드|샤워필터|정수필터|텀블러|머그컵|접시|그릇|냄비|프라이팬|도마|국자|주걱|테이프|건전지|전구|청소포|청소솔|청소용|걸레|밀대|빗자루|먼지떨이|돌돌이|세탁망|세탁|빨래|건조대|배수구|변기|살충|모기|방충|해충|장난감|볼펜|노트|양말|옷걸이|거치대|홀더|보관함|가방/.test(n)) return '생활용품';
+  return '';
+}
+function exNote() { return '생활용품·가전은 유통기한 칸에 제조일자가 들어가 있을 수 있어요. 이 상품들은 자동으로 분류해 유통기한 알림에서 뺐으니, 날짜는 무시해 주세요.'; }
 // ══════════ ⏰ 유통기한 알림 (12-08) — 남은 날 + 지금 판매 속도로 '유통기한 전에 다 팔 수 있나' ══════════
 const EX_DEF = { warn: 180, stop: 60 };   // 알림 기준(유통기한 N일 이내) · 판매 마감(유통기한 N일 전까지는 팔아야 함)
 function exPrefs() { try { return Object.assign({}, EX_DEF, JSON.parse(localStorage.getItem('exPrefs') || 'null') || {}); } catch (_) { return Object.assign({}, EX_DEF); } }
@@ -2016,6 +2082,7 @@ function exCalc(items, hist, pf, now) {
   const out = [];
   (items || []).forEach(it => {
     const stock = Math.max(0, Number(it.qty) || 0), e = exDate(it.expiry); if (!stock || !(e > 0)) return;
+    if (exNoExp(it)) return;   // 생활용품·가전·제조일자 = 알림 안 함(12-08)
     const dte = Math.round((e - t0.getTime()) / DAY), sellDays = dte - Number(pf.stop);
     const rate = rates[roKey(it.product, it.option)] || 0;
     const sellable = Math.max(0, Math.floor(rate * Math.max(0, sellDays))), left = Math.max(0, stock - sellable);
@@ -2051,9 +2118,12 @@ function exBoxHtml(items, hist, E, NM) {
       <div class="roSetRow"><label>유통기한<input id="exWarn" type="number" min="1" value="${pf.warn}" onchange="exSet()">일 안이면 알림</label>
       <label>유통기한<input id="exStop" type="number" min="0" value="${pf.stop}" onchange="exSet()">일 전까지 팔기</label></div>
       <div class="roSub">손님이 받았을 때 유통기한이 너무 짧으면 클레임이 나요. '판매 마감'이 지나면 🔴로 알려요.<br>
-      판매 속도는 🛒 재주문 알림과 같은 최근 30일 출고량이에요. 유통기한은 들어온 물건 중 가장 빠른 날짜예요.</div></details></div>`;
+      판매 속도는 🛒 재주문 알림과 같은 최근 30일 출고량이에요. 유통기한은 들어온 물건 중 가장 빠른 날짜예요.</div></details>
+    <div class="roSub" style="margin-top:6px;color:#5b6570">🏷️ ${exNote()}</div></div>`;
 }
 function exBadge(it) {
+  const nx = exNoExp(it);
+  if (nx) return `<span class="roBadge" style="background:#eef1f4;color:#5b6570" title="${exNote()}">🏷️ ${nx === '제조일' ? '제조일자' : nx} — 무시</span>`;
   const r = (window._exMap || {})[roKey(it.product, it.option)];
   return r && r.level !== 'watch' ? `<span class="roBadge ${r.level === 'slow' ? '' : 'late'}" title="${EX_LV[r.level][1]}">${EX_LV[r.level][0]}${r.left > 0 && r.level !== 'gone' ? ' ' + r.left + '개 남을 듯' : ''}</span>` : '';
 }
@@ -2286,7 +2356,7 @@ window.dlInfo = function () {
       ? `<a href="${esc(it.site)}" target="_blank" rel="noopener">${esc(it.site)}</a>`
       : esc(it.site)]);
   if (it.memo)  rows.push(['📝 입고메모', esc(it.memo)]);
-  if (it.expiry) rows.push(['📅 유통기한', esc(it.expiry)]);
+  if (it.expiry) rows.push(['📅 유통기한', esc(it.expiry) + (exNoExp(it) ? ' ' + exBadge(it) : '')]);
   box.innerHTML = rows.length
     ? `<div class="infoBox">${rows.map(r => `<div><b>${r[0]}</b><span>${r[1]}</span></div>`).join('')}</div>`
     : `<div class="infoBox muted">구매처·가격·메모가 입력되지 않은 상품이에요.</div>`;
@@ -3419,8 +3489,9 @@ function renderDeals() {
   const myAlert = (DEALS.myClaims || []).filter(c => dealClaimAlert(c)).length;
   h += `<div class="dealSteps">마진 남는 상품은 <b>🔒 찜한 분(선착순 ${dealClaimMax()}명)께만 상품명·링크가 열려요.</b> 누르면 <b>찜하기 → 확인 → 등록</b> 순서로 안내해요.</div>` + dealRuleHtml(DEALS);
   const nStock = plain.filter(x => x.stock).length;
+  const nTrend = plain.filter(x => x.trend || x.trendHot).length;   // 🚀 12-08 뜨는 상품
   if (nStock && DEALS.filter !== 'stock') h += `<div class="dealStockBar" onclick="setDealFilter('stock')">📦 <b>내 재고 상품 ${nStock}개</b>가 오늘 특가예요 <u>보기</u></div>`;
-  h += `<div class="chips" style="margin:10px 0">${chip('all', `전체 ${plain.length}`)}${nStock ? chip('stock', `📦 내 재고 ${nStock}`) : ''}${nNew ? chip('newbie', `⭐ 초보 추천 ${nNew}`) : ''}${chip('mine', `🙋 내 찜 ${DEALS.myQuota ? `${DEALS.myQuota.held}/${DEALS.myQuota.heldMax}` : myN}${myAlert ? ` ⚠${myAlert}` : ''}`)}${chip('hot', `🔥 핫딜 ${nHot}`)}${nLow ? chip('low', `📉 최저가 ${nLow}`) : ''}${nWin ? chip('win', `💰 마진 ${nWin}`) : ''}${bundles.length ? chip('bundle', `📦 모음전 ${bundles.length}`) : ''}</div>`;
+  h += `<div class="chips" style="margin:10px 0">${chip('all', `전체 ${plain.length}`)}${nStock ? chip('stock', `📦 내 재고 ${nStock}`) : ''}${nTrend ? chip('trend', `🚀 뜨는 키워드 ${nTrend}`) : ''}${nNew ? chip('newbie', `⭐ 초보 추천 ${nNew}`) : ''}${chip('mine', `🙋 내 찜 ${DEALS.myQuota ? `${DEALS.myQuota.held}/${DEALS.myQuota.heldMax}` : myN}${myAlert ? ` ⚠${myAlert}` : ''}`)}${chip('hot', `🔥 핫딜 ${nHot}`)}${nLow ? chip('low', `📉 최저가 ${nLow}`) : ''}${nWin ? chip('win', `💰 마진 ${nWin}`) : ''}${bundles.length ? chip('bundle', `📦 모음전 ${bundles.length}`) : ''}</div>`;
   // 카테고리 필터 — 있는 것만(개수와 함께)
   const CAT_ORDER = ['뷰티', '건강식품', '식품', '생활', '기타'];
   const catCount = {};
@@ -3432,6 +3503,7 @@ function renderDeals() {
   let list = plain;
   if (DEALS.filter === 'hot') list = plain.filter(x => x.hot);
   if (DEALS.filter === 'stock') list = plain.filter(x => x.stock);
+  if (DEALS.filter === 'trend') list = plain.filter(x => x.trend || x.trendHot);
   if (DEALS.filter === 'low') list = plain.filter(x => x.low);
   if (DEALS.filter === 'bundle') list = bundles;
   if (DEALS.filter === 'win') list = plain.filter(x => (dealBestMargin(x) || 0) > 0)
@@ -3453,7 +3525,7 @@ function renderDeals() {
         <div class="dealNm${it.locked ? ' dealLocked' : ''}">${esc(it.name)}${it.locked && it.category ? ` <i>· ${esc(it.category)}</i>` : ''}</div>
         <div class="dealMt"><b>${it.price ? Number(it.price).toLocaleString() + '원' : ''}</b>${dealCardLine(it)}
           ${it.market ? `<span class="tagMkt">${esc(it.market)}</span>` : ''}
-          ${it.stock ? `<span class="tagStock">📦 내 재고</span>` : ''}${it.low ? `<span class="tagLow">📉 3개월 최저가</span>` : (it.hot ? `<span class="tagHot">🔥 핫딜</span>` : '')}${dealClaimTags(it)}
+          ${it.stock ? `<span class="tagStock">📦 내 재고</span>` : ''}${it.trend ? `<span class="tagTrend">🚀 뜨는: ${esc(it.trend)}</span>` : (it.trendHot ? `<span class="tagTrend">🚀 뜨는 키워드</span>` : '')}${it.low ? `<span class="tagLow">📉 3개월 최저가</span>` : (it.hot ? `<span class="tagHot">🔥 핫딜</span>` : '')}${dealClaimTags(it)}
         </div>
         ${dealNaverLine(it)}${dealStockLine(it)}
       </div>
@@ -3693,7 +3765,7 @@ window.mGuide = function () {
     ${sec('① 셀러들의수다는 무엇을 하나요?', `
       스마트스토어 셀러가 <b>배우고 → 소싱하고 → 물건을 맡기고 보내는</b> 일을 한곳에서 하게 해 줘요.
       <ul><li>🎓 질문하기 · 1:1 컨설팅 · 온라인 사무실</li>
-      <li>🔎 오늘의 할인 · 가격추이 · 사입 계산기 · 소싱주의 · 주소지 확인 · 마진 계산기</li>
+      <li>🔎 오늘의 할인 · 가격추이 · 사입 계산기 · 뜨는 상품 · 소싱주의 · 주소지 확인 · 마진 계산기</li>
       <li>📦 사무실에 물건을 맡기면 검수·보관하고, 주문이 오면 대신 발송해 드려요.</li></ul>
       <div class="tip">💡 상품등록·학습관처럼 직접 작업하는 기능은 PC 프로그램에 있어요. 아이디는 같아요.</div>`, true)}
     ${sec('② 처음 한 번만 하는 준비', `
@@ -3707,7 +3779,7 @@ window.mGuide = function () {
       <li><b>재고관리 → 입고 등록</b>으로 무엇을 몇 개 보냈는지 알려 주세요.</li>
       <li>도착하면 물류담당자가 <b>검수</b>하고 내 재고에 올려요.</li>
       <li><b>🛒 재주문 알림</b> — 재고관리 맨 위에 <b>며칠 뒤 떨어질지</b>·<b>추천 주문 개수</b>. 🟠이면 지금 주문할 때!</li>
-      <li><b>⏰ 유통기한 알림</b> — 유통기한 전에 <b>다 팔 수 있는지</b>·<b>몇 개 남을지</b> 미리 알려 줘요.</li>
+      <li><b>⏰ 유통기한 알림</b> — 유통기한 전에 <b>다 팔 수 있는지</b>·<b>몇 개 남을지</b> 미리 알려 줘요. <b>생활용품·가전</b>은 유통기한 칸에 제조일자가 들어갈 수 있어 자동으로 분류해 알림에서 빼요(🏷️ 무시 표시).</li>
       <li>물건에 문제가 있으면 <b>사진과 안내</b>가 와요. 필요하면 <b>↩️ 구매처 반품</b>을 하세요.</li></ol>
       ${go2('inv', '📦 재고관리')}`)}
     ${sec('④ 🚚 고객에게 보내기 — 배송요청 · 반품', `
@@ -3731,10 +3803,11 @@ window.mGuide = function () {
       <li><b>📦 내 재고 특가</b> — 택배관리 재고와 같은 상품이 할인에 뜨면 <b>📦 내 재고</b> 표시.</li>
       <li><b>📈 가격추이</b> — 네이버 최저가 흐름(최대 6개월), <b>목표가</b> 아래로 떨어지면 알림.</li>
       <li><b>🧮 사입 계산기</b> — 사 오기 전에 <b>3개월 최저가까지 떨어져도</b> 남는지, 넘으면 안 되는 <b>안전 매입가</b>를 계산.</li>
+      <li><b>🚀 뜨는 상품</b> — 요즘 검색이 <b>갑자기 늘어난 키워드</b>와 <b>작년 이맘때 뜬 계절 키워드</b>. 같은 키워드 특가가 있으면 같이 보여 줘요.</li>
       <li><b>🚫 소싱주의</b> — 위수탁 신고가 들어오는 브랜드·제품. <b>위탁 소싱 전에 꼭 검색</b>!</li>
       <li><b>🏠 주소지 확인</b> — 받는 주소가 사무실·매장인지 확인(무료 + 로드뷰). AI 확인은 잔액에서 실제 비용만큼 빠져요.</li>
       <li><b>💰 마진 계산기</b> — 실제 남는 돈 계산.</li></ul>
-      ${go2('deals', '🏷️ 오늘의 할인')} ${go2('pt', '📈 가격추이')} ${go2('bc', '🧮 사입 계산기')} ${go2('warn', '🚫 소싱주의')}`)}
+      ${go2('deals', '🏷️ 오늘의 할인')} ${go2('pt', '📈 가격추이')} ${go2('bc', '🧮 사입 계산기')} ${go2('tr', '🚀 뜨는 상품')} ${go2('warn', '🚫 소싱주의')}`)}
     ${sec('⑧ 💬 묻고 배우기', `
       <ul><li><b>💬 질문하기</b> — 사진을 붙여 질문하세요. AI가 먼저 답할 수 있고, 애매한 건 선생님이 직접 답해요.</li>
       <li><b>❓ 자주 묻는 질문</b> · <b>💎 컨설팅 신청</b> · <b>🏢 온라인 사무실</b></li>

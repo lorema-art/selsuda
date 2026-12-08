@@ -4,6 +4,7 @@ window.BRAIN = {
   "questionsUrl": "https://script.google.com/macros/s/AKfycbyb_SUrRREo7GQeUKjsBC_ao1HzuFLIxctB0J8Wiy_97NxkWz64FMm7xFGnvhtsiv3pNQ/exec",
   "coachingUrl": "https://script.google.com/macros/s/AKfycbzlzOVYceS1kyG52X06PpEaV11nMa2h5K1EUYGoK3kfRkTWF2cgympGUcDb-sgv_4kZ/exec",
   "deliveryUrl": "https://script.google.com/macros/s/AKfycbyUifes_3Wa_WKdgnCIYfvO4Ckb9cn6xI-Ne3fPiE-jaB9wBqaG1g17H5KUjvb-Qe11/exec",
+  "worklogUrl": "https://script.google.com/macros/s/AKfycbwhtYFCvM90adzryvUK01SBGZG45vQvvxMjBnh8LXI9rGrb2um8KIatZoSrsXJ-isFG9w/exec",
   "rechargeUrl": "https://sourcinglab.imweb.me/shop_view?idx=5",
   "suggestUrl": ""
 };

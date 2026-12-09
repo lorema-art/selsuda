@@ -269,6 +269,7 @@ async function viewHome() {
       상품등록·소싱처럼 <b>직접 작업하는 기능</b>은 PC 프로그램에서 이용해주세요.<br>
       여기서는 컨설팅 신청, 질문, 재고·배송요청을 편하게 하실 수 있어요.
     </div>`;
+  h += `<div style="margin:18px 6px 8px;font-size:11px;color:#999;line-height:1.5">ℹ️ 오늘의 할인에 나오는 일부 상품 링크는 쿠팡 파트너스 등 제휴 활동의 일환으로, 이를 통해 구매하시면 셀러들의 수다가 일정액의 수수료를 제공받을 수 있습니다. (구매하시는 가격은 똑같아요)</div>`;   // 12-09 루크: 제휴(쿠팡파트너스 등) 안내 — 모바일엔 설정 화면이 없어 홈 맨 아래
   $('pane').innerHTML = h;
   document.querySelectorAll('.quick button').forEach(b => { b.dataset.q = quickLabel(b); });   // ✏️ 버튼 이름 = 숨김 키
   applyQuickHideM();

@@ -2044,7 +2044,7 @@ function roBoxHtml(items, hist, E, NM) {
       <div class="roSetRow"><label>주문 → 창고 검수까지<input id="roLead" type="number" min="1" value="${pf.lead}" onchange="roSet()">일</label>
       <label>여유<input id="roSafety" type="number" min="0" value="${pf.safety}" onchange="roSet()">일</label>
       <label>한 번에<input id="roCover" type="number" min="1" value="${pf.cover}" onchange="roSet()">일치 주문</label></div>
-      <div class="roSub">최근 30일(들어온 지 얼마 안 된 상품은 그 기간) 출고량으로 하루 평균을 내요. 검수 대기 물건도 남은 수량에 넣어요.<br>
+      <div class="roSub">최근 30일(들어온 지 얼마 안 된 상품은 그 기간) 출고량으로 하루 평균을 내요. 입고전(검수 전) 물건도 남은 수량에 넣어요.<br>
       남은 날이 '걸리는 날' 이하면 🔴, '걸리는 날+여유' 이하면 🟠, 그보다 7일 안이면 🟡.</div></details></div>`;
 }
 function roBadge(it) {
@@ -2181,7 +2181,7 @@ function paneInv() {
             ? `<div class="invSite"><a href="#" data-site="${esc(it.site)}" onclick="openBuySite(this.dataset.site);return false;">🔗 ${esc(it.site)}</a></div>`
             : `<div class="invSite">🔗 ${esc(it.site)}</div>`) : ''}${it.expiry ? `<div class="muted" style="font-size:11.5px">📅 유통기한 ${esc(it.expiry)}${exBadge(it)}</div>` : ''}
           ${retCanOf(it) > 0 ? `<div style="margin-top:4px"><button class="btn mini ghost" onclick="srOpen(${DL.inv.indexOf(it)})">↩️ 구매처 반품</button></div>` : ''}</td>
-          <td class="n ${send <= 0 ? 'zero' : ''}">${send}${roBadge(it)}${Number(it.reserved) > 0 ? `<div class="rsv">대기 ${it.reserved}</div>` : ''}${Number(it.retHold) > 0 ? `<div class="rsv">반품대기 ${it.retHold}</div>` : ''}${Number(it.pending) > 0 ? `<div class="pend">검수대기 ${it.pending}</div>` : ''}</td></tr>`;
+          <td class="n ${send <= 0 ? 'zero' : ''}">${send}${roBadge(it)}${Number(it.reserved) > 0 ? `<div class="rsv">발송대기 ${it.reserved}</div>` : ''}${Number(it.retHold) > 0 ? `<div class="rsv">반품대기 ${it.retHold}</div>` : ''}${Number(it.pending) > 0 ? `<div class="pend">입고전 ${it.pending}</div>` : ''}</td></tr>`;
       }).join('') + `<tr id="invNone1" style="display:none"><td colspan="2" class="muted">검색과 일치하는 재고가 없어요.</td></tr>`
       + `</tbody></table></div>`
     : `<div class="empty">아직 등록된 재고가 없어요.<br>위에서 입고 등록을 하면 강사 검수 후 반영돼요.</div>`;

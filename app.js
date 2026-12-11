@@ -2742,8 +2742,13 @@ function mgPrefs() { return Object.assign({}, MG_DEF, store.get('marginPrefs2', 
 
 function viewMargin() {
   const p = mgPrefs();
-  $('pane').innerHTML = `
-    <div class="sec">💰 마진 계산기</div>
+  const _mz = mgZoomGet();
+  $('pane').innerHTML = `<div id="mgMWrap" style="zoom:${_mz}">
+    <div class="sec" style="display:flex;align-items:center;gap:6px">💰 마진 계산기
+      <span style="margin-left:auto;display:flex;align-items:center;gap:4px;font-size:12px;font-weight:600">
+        <button type="button" class="btn ghost sm" onclick="mgZoomStep(-0.1)" title="작게 — 한 화면에 더 많이">－</button>
+        <span id="mgZv" style="min-width:38px;text-align:center">${Math.round(_mz * 100)}%</span>
+        <button type="button" class="btn ghost sm" onclick="mgZoomStep(0.1)" title="크게">＋</button></span></div>
     <div id="mgFrom" class="card mgFrom" style="display:none"></div>
     <div class="card">
       <p class="muted" style="margin:0 0 8px;font-size:12.5px"><b>여러 개 묶음으로 사와서 1개씩 나눠 파는</b> 방식에 맞춘 계산기예요.</p>
@@ -2769,12 +2774,20 @@ function viewMargin() {
     <div class="card muted" style="font-size:11.5px;line-height:1.8;margin-top:12px">
       · <b>묶음 구매가</b>는 그 묶음을 받기까지 실제로 나간 돈이에요. 사올 때 낸 배송비도 넣어주세요.<br>
       · 수수료는 결제수수료 + 매출연동수수료 합계예요. 스마트스토어는 보통 <b>6.7%</b> 예요.
-    </div>`;
+    </div></div>`;
   mgPointUnit(p.pointUnit === '%' ? '%' : '원');
   applyMgPrefill();
   mgRun();
 }
 
+// 🔍 계산기 크기(12-12 건의: 내리지 않고 한 화면에서 보이게) — 작게 하면 한 화면에 더 많이 들어온다. 폰마다 기억
+function mgZoomGet() { const z = parseFloat(localStorage.getItem('mgZoom') || '1'); return (z >= 0.5 && z <= 1.5) ? z : 1; }
+window.mgZoomStep = function (d) {
+  const z = Math.max(0.5, Math.min(1.5, Math.round((mgZoomGet() + d) * 100) / 100));
+  try { localStorage.setItem('mgZoom', String(z)); } catch (_) {}
+  const w = $('mgMWrap'); if (w) w.style.zoom = z;
+  const v = $('mgZv'); if (v) v.textContent = Math.round(z * 100) + '%';
+};
 // '오늘의 할인'에서 넘어온 값 채우기 (사온 값=딜 가격, 팔 값=카탈로그 최저가보다 10원 싸게)
 let MG_PREFILL = null;
 function applyMgPrefill() {

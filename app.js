@@ -2153,8 +2153,9 @@ function paneInv() {
         <input id="inbOption" type="text" placeholder="예) 블랙 (색상만 · 용량은 카탈로그명에)" value="${esc(INB.option)}">
         <label class="lbl">수량</label>
         <input id="inbQty" type="number" inputmode="numeric" min="1" value="${INB.qty || 1}">
-        <label class="lbl">공급가 (선택)</label>
-        <input id="inbPrice" type="text" inputmode="numeric" placeholder="예) 12000" value="${esc(INB.price)}">
+        <label class="lbl">개당 공급가 (1개 가격 · 선택)</label>
+        <input id="inbPrice" type="text" inputmode="numeric" placeholder="1개 가격 예) 12000 — 합계 금액 X" value="${esc(INB.price)}">
+        <div style="color:#888;font-size:12px;margin:-4px 0 6px">10개를 12만원에 샀으면 120000 말고 <b>12000</b></div>
         <label class="lbl">구매사이트 (선택)</label>
         <input id="inbSite" type="text" placeholder="예) 도매처 링크" value="${esc(INB.site)}">
         <label class="lbl">메모 (선택)</label>

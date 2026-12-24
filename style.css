@@ -44,7 +44,7 @@ button{font:inherit;cursor:pointer}
 .gbQBox{display:inline-flex;align-items:center;gap:4px}
 .gbQBtn{width:34px;height:34px;border-radius:9px;border:1px solid #fcd9a0;background:#fff;color:#92400e;font-size:18px;font-weight:800;padding:0}
 .gbQIn{width:56px;height:34px;text-align:center;font-weight:800;font-size:15px;border:1px solid #ddd;border-radius:8px;padding:0}
-.gbQMax{height:34px;padding:0 8px;border-radius:9px;border:1px solid #fcd9a0;background:#fff;color:#92400e;font-size:12px}
+.gbQMax{height:34px;padding:0 8px;white-space:nowrap;flex-shrink:0;border-radius:9px;border:1px solid #fcd9a0;background:#fff;color:#92400e;font-size:12px}
 .fontBtn span{font-size:11px;color:#dbe3f3;margin-left:4px;font-weight:600}
 main{padding:14px 14px calc(78px + var(--safe-b));max-width:640px;margin:0 auto}
 .tabbar{position:fixed;left:0;right:0;bottom:0;z-index:6;display:grid;grid-template-columns:repeat(8,1fr);

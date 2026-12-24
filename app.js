@@ -521,8 +521,8 @@ async function homeGbBanner() {
   box.innerHTML = `<div class="sec">🤝 진행 중인 공동구매</div>` + list.slice(0, 3).map(x => `
     <div class="card gbBanner" onclick="go('gb')">
       <b>${esc(x.category || '새 공동구매')}</b> <span class="purBadge ing">선착순 모집 중</span>
-      <div class="m" style="margin-top:6px">개당 ${Number(x.price || 0).toLocaleString()}원 × ${x.per}개 · 총 예상 마진 <b>${Number(x.totalMargin || 0).toLocaleString()}원</b><br>
-        ${x.left != null ? `<b>${x.left}자리 남음</b>` : '모집 중'}${x.until ? ` · ⏰ ${esc(x.until)}까지` : ''}</div>
+      <div class="m" style="margin-top:6px">개당 ${Number(x.price || 0).toLocaleString()}원 · ${(() => { const g = gbQ(x); return g.min === g.max ? `${g.max}개` : `${g.min}~${g.max}개 원하는 만큼`; })()}<br>
+        ${x.leftQ != null ? `<b>남은 수량 ${x.leftQ}개</b>` : (x.left != null ? `<b>${x.left}자리 남음</b>` : '모집 중')}${x.until ? ` · ⏰ ${esc(x.until)}까지` : ''}</div>
       <div class="m" style="margin-top:4px;color:#8a3a5c;font-weight:700">👉 눌러서 보기 (제품은 신청 후 공개)</div>
     </div>`).join('');
 }
@@ -539,8 +539,8 @@ function mGbPopup(list, tries) {
   sheet(`<h3>🤝 새 공동구매가 열렸어요!</h3>
     <p class="muted" style="font-size:12.5px;margin:2px 0 8px">선착순이에요. 제품명은 신청한 분께만 공개돼요.</p>
     ${fresh.slice(0, 3).map(x => { const sm = x.shipMargin != null ? x.shipMargin : x.unitMargin; return `<div class="card" style="font-size:13px;line-height:1.6">
-      <b>${esc(x.category || '새 공동구매')}</b>${x.left != null ? ` <span class="purBadge ing">${x.left}자리 남음</span>` : ''}<br>
-      개당 <b>${won(x.price)}</b> × ${x.per}개 = <b>${won(x.need)}</b>
+      <b>${esc(x.category || '새 공동구매')}</b>${x.leftQ != null ? ` <span class="purBadge ing">남은 수량 ${x.leftQ}개</span>` : (x.left != null ? ` <span class="purBadge ing">${x.left}자리 남음</span>` : '')}<br>
+      개당 <b>${won(x.price)}</b> · ${(() => { const g = gbQ(x); return g.min === g.max ? `${g.max}개 = <b>${won(x.need)}</b>` : `<b>${g.min}~${g.max}개 원하는 만큼</b> (${g.min}개면 ${won(gbCalc(x, g.min).need)})`; })()}
       ${x.sell > 0 ? `<br>예상 마진 1건 발송 <b style="color:${c(sm)}">${won(sm)}</b> · 총 <b style="color:${c(x.totalMargin)}">${won(x.totalMargin)}</b>` : ''}
       ${x.until ? `<br><span class="muted">⏰ ${esc(x.until)}까지</span>` : ''}</div>`; }).join('')}
     <div class="row"><button class="btn" onclick="closeSheet(true);go('gb')">공동구매 보러 가기</button>
@@ -1507,16 +1507,22 @@ function renderGroupBuy() {
     const won = (n) => Math.round(Number(n) || 0).toLocaleString() + '원';
     const sm = x.shipMargin != null ? x.shipMargin : x.unitMargin, col = sm < 0 ? '#c0392b' : '#1f6b3a', colT = x.totalMargin < 0 ? '#c0392b' : '#1f6b3a';
     const row = (a, v, st) => `<div style="display:flex;justify-content:space-between;padding:2px 0;${st || ''}"><span>${a}</span><span>${v}</span></div>`;
+    const g = gbQ(x), choose = !x.joined && x.open && g.cap > g.min, q = x.joined ? (Number(x.qty) || x.per) : gbCurQ(x), cc = gbCalc(x, q);
+    const rangeTxt = g.min === g.max ? `${g.max}개` : `${g.min}개 ~ ${g.max}개${g.step > 1 ? ` (${g.step}개 단위)` : ''}`;
     const badge = x.joined ? '<span class="purBadge done">✅ 참여 완료</span>' : (x.open ? '<span class="purBadge ing">모집중</span>' : `<span class="purBadge cancel">${esc(x.closedWhy || '마감')}</span>`);
     let c = `<div class="item gbCard ${!x.open && !x.joined ? 'closed' : ''}"><div class="h"><b>${esc(x.category || '카테고리 미정')}</b>${badge}</div>
       <div style="font-size:13px;margin-top:6px">
-        ${row('개당 공구가', `<b>${won(x.price)}</b>`)}${row('1인 수량', x.per + '개')}
-        ${x.fee > 0 ? row(`상품 금액 (${x.per}개)`, won(x.goods)) + row(`공동구매 수수료 ${gbFeePct(x)}%`, won(x.fee)) : ''}${row('필요 금액', `<b>${won(x.need)}</b>`)}
+        ${row('개당 공구가', `<b>${won(x.price)}</b>`)}${row(x.joined ? '내가 산 수량' : '1인 구매 수량', x.joined ? `${q}개` : rangeTxt)}
+        ${choose ? `<div class="gbQRow"><b>몇 개 살까요?</b><span class="gbQBox">
+          <button type="button" class="gbQBtn" onclick="gbSetQ('${esc(x.id)}',-1)">−</button>
+          <input type="number" inputmode="numeric" class="gbQIn" id="gbQIn_${esc(x.id)}" value="${q}" min="${g.min}" max="${g.cap}" step="${g.step}" onchange="gbSetQ('${esc(x.id)}',0,this.value)">
+          <button type="button" class="gbQBtn" onclick="gbSetQ('${esc(x.id)}',1)">＋</button>
+          <button type="button" class="gbQMax" onclick="gbSetQ('${esc(x.id)}',0,${g.cap})">최대</button></span></div>` : ''}
         ${row('예상 판매가 (개당)', won(x.sell))}
-        ${row(`예상 마진 (1건 발송 · ${x.set || 1}개 구성 · 네이버 ${x.npct}%${x.fee > 0 ? ` · 공구 수수료 ${gbFeePct(x)}%` : ''}${x.shipFee ? ` · 택배비 ${won(x.shipFee)}` : ''})`, won(sm), `color:${col};border-top:1px solid #eee;margin-top:4px;padding-top:5px`)}
-        ${row(`<b>총 예상 마진 (${x.per}개${x.ships ? ` · ${x.ships}건 발송` : ''})</b>`, `<b>${won(x.totalMargin)}</b>`, `color:${colT}`)}
+        ${row(`예상 마진 (1건 발송 · ${x.set || 1}개 구성 · 네이버 ${x.npct}%${x.fee > 0 || x.feeRate > 0 ? ` · 공구 수수료 ${gbFeePct(x)}%` : ''}${x.shipFee ? ` · 택배비 ${won(x.shipFee)}` : ''})`, won(sm), `color:${col};border-top:1px solid #eee;margin-top:4px;padding-top:5px`)}
+        <div id="gbCalc_${esc(x.id)}">${x.joined ? row('결제한 금액', `<b>${won(x.paid)}</b>`) : gbCalcHtml(x, cc)}</div>
       </div>
-      <div class="m" style="margin-top:6px">👥 ${x.seats > 0 ? `${x.used}/${x.seats}명${x.left > 0 ? ` · ${x.left}자리 남음` : ''}` : `${x.used}명 신청`}${x.until ? ` · ⏰ ${esc(x.until)}까지` : ''}</div>`;
+      <div class="m" style="margin-top:6px">${g.total > 0 ? `📦 남은 수량 ${g.left}/${g.total}개 · ` : ''}👥 ${x.used}명 신청${x.until ? ` · ⏰ ${esc(x.until)}까지` : ''}</div>`;
     if (x.joined) {
       c += `<div class="gbReveal"><b>🎁 공개된 제품</b>
         ${x.img ? `<img class="gbImg" src="${esc(x.img)}" alt="" onerror="this.remove()">` : ''}
@@ -1525,7 +1531,7 @@ function renderGroupBuy() {
         <div class="m" style="margin-top:6px">결제 ${won(x.paid)} · 내 재고에 ${x.qty}개 입고됨${x.bizNo ? `<br>🧾 현금영수증 ${esc(x.bizNo)}` : ''}</div></div>`;
     } else {
       c += `<div class="gbLock">🔒 어떤 제품인지는 신청한 분께만 공개돼요.</div>`;
-      if (x.open) c += `<div class="row" style="margin-top:8px"><button class="btn gbJoin" onclick="gbJoin('${esc(x.id)}')">🤝 선착순 신청 (${won(x.need)} 차감)</button></div>`;
+      if (x.open) c += `<div class="row" style="margin-top:8px"><button class="btn gbJoin" id="gbJoin_${esc(x.id)}" onclick="gbJoin('${esc(x.id)}')">🤝 ${q}개 선착순 신청 (${won(cc.need)} 차감)</button></div>`;
     }
     return c + `</div>`;
   }).join('');
@@ -1533,6 +1539,39 @@ function renderGroupBuy() {
   try { refreshPushBtn(); } catch (_) {}
 }
 function gbFeePct(x) { return Math.round((Number(x && x.feeRate) || 0) * 1000) / 10; }
+// 12-24 뷰셀: 원하는 수량만큼 사기(PC와 같은 계산). 옛 두뇌면 1인 수량 고정
+function gbQ(x) {
+  const max = Number(x.maxQ || x.per) || 1, min = Math.min(max, Number(x.minQ || max) || 1), step = Number(x.stepQ || 1) || 1;
+  const left = x.leftQ == null ? null : Number(x.leftQ);
+  let cap = left == null ? max : Math.min(max, left);
+  if (step > 1) cap = Math.floor(cap / step) * step;
+  return { min, max, step, cap: Math.max(cap, 0), left, total: Number(x.totalQ || 0) };
+}
+function gbCalc(x, q) {
+  const goods = (Number(x.price) || 0) * q, fee = Math.round(goods * (Number(x.feeRate) || 0)), set = Number(x.set) || 1;
+  const unit = x.rawUnitMargin != null ? Number(x.rawUnitMargin) : null, ship = Number(x.shipFee) || 0, ships = Math.ceil(q / set);
+  return { q, goods, fee, need: goods + fee, ships, margin: unit == null ? Number(x.totalMargin) || 0 : unit * q - ship * ships };
+}
+const GBQ = {};
+function gbCurQ(x) { const g = gbQ(x); let q = Number(GBQ[x.id]) || g.min; q = Math.max(g.min, Math.min(g.cap || g.min, q)); if (g.step > 1) q = Math.round(q / g.step) * g.step; return q; }
+function gbCalcHtml(x, c) {
+  const won = (n) => Math.round(Number(n) || 0).toLocaleString() + '원';
+  const row = (a, v, st) => `<div style="display:flex;justify-content:space-between;padding:2px 0;${st || ''}"><span>${a}</span><span>${v}</span></div>`;
+  return (c.fee > 0 ? row(`상품 금액 (${c.q}개)`, won(c.goods)) + row(`공동구매 수수료 ${gbFeePct(x)}%`, won(c.fee)) : '') + row('필요 금액', `<b>${won(c.need)}</b>`)
+    + row(`<b>총 예상 마진 (${c.q}개${c.ships ? ` · ${c.ships}건 발송` : ''})</b>`, `<b>${won(c.margin)}</b>`, `color:${c.margin < 0 ? '#c0392b' : '#1f6b3a'}`);
+}
+window.gbSetQ = function (id, delta, abs) {
+  const x = ((GB.data && GB.data.items) || []).find(i => i.id === id); if (!x) return;
+  const g = gbQ(x); let q = abs != null ? Number(abs) : gbCurQ(x) + delta * g.step;
+  if (!(q > 0)) q = g.min;
+  if (g.step > 1) q = Math.round(q / g.step) * g.step;
+  q = Math.max(g.min, Math.min(g.cap || g.min, q));
+  GBQ[id] = q;
+  const c = gbCalc(x, q);
+  const inp = $('gbQIn_' + id); if (inp) inp.value = q;
+  const box = $('gbCalc_' + id); if (box) box.innerHTML = gbCalcHtml(x, c);
+  const btn = $('gbJoin_' + id); if (btn) btn.textContent = `🤝 ${q}개 선착순 신청 (${c.need.toLocaleString()}원 차감)`;
+};
 function gbShort(r) {
   const won = (n) => Math.round(Number(n) || 0).toLocaleString() + '원';
   sheet(`<h3>💳 잔액을 먼저 충전해주세요</h3>
@@ -1546,11 +1585,12 @@ window.gbJoin = async function (id) {
   const x = ((GB.data && GB.data.items) || []).find(i => i.id === id); if (!x) return;
   const bizNo = bizNoTake('gbBiz'); if (bizNo === undefined) return;
   const avail = Number((GB.data && GB.data.available) || 0);
-  if (x.need > avail) { gbShort({ need: x.need, balance: GB.data.balance, held: (GB.data.balance || 0) - avail, short: x.need - avail }); return; }
-  if (!confirm(`🤝 공동구매 신청\n\n${x.category}\n${x.per}개 × ${x.price.toLocaleString()}원${x.fee > 0 ? ` + 수수료 ${gbFeePct(x)}% ${x.fee.toLocaleString()}원` : ''} = ${x.need.toLocaleString()}원\n\n신청하면 잔액에서 바로 차감되고 제품이 공개돼요.\n결제 후 취소는 강사 문의로만 가능해요.`)) return;
+  const q = gbCurQ(x), cc = gbCalc(x, q);
+  if (cc.need > avail) { gbShort({ need: cc.need, balance: GB.data.balance, held: (GB.data.balance || 0) - avail, short: cc.need - avail }); return; }
+  if (!confirm(`🤝 공동구매 신청\n\n${x.category}\n${q}개 × ${x.price.toLocaleString()}원${cc.fee > 0 ? ` + 수수료 ${gbFeePct(x)}% ${cc.fee.toLocaleString()}원` : ''} = ${cc.need.toLocaleString()}원\n\n신청하면 잔액에서 바로 차감되고 제품이 공개돼요.\n결제 후 취소는 강사 문의로만 가능해요.`)) return;
   document.querySelectorAll('.gbJoin').forEach(b => { b.disabled = true; });
   try {
-    const d = await dlApi('joinGroupBuy', { id, bizNo });
+    const d = await dlApi('joinGroupBuy', { id, bizNo, qty: q });
     if (d && d.ok) { toast('신청 완료! 제품이 공개됐어요 🎁'); viewGroupBuy(); }
     else if (d && d.blocked === '잔액부족') { gbShort(d); renderGroupBuy(); }
     else { alert((d && d.error) || '신청하지 못했어요.'); viewGroupBuy(); }

@@ -140,6 +140,21 @@ $('loginForm').addEventListener('submit', async (e) => {
   $('lgBtn').disabled = false; $('lgBtn').textContent = '로그인';
 });
 
+// 🔠 글자 크기(12-24 뷰셀): 누를 때마다 100 → 115 → 130 → 150 → 100%. 모든 화면(본문·아래서 올라오는 창)에 같이 적용, 폰에 기억
+const M_FONT_STEPS = [1, 1.15, 1.3, 1.5];
+function mFontApply(z) {
+  z = M_FONT_STEPS.indexOf(z) >= 0 ? z : 1;
+  ['pane', 'sheetCard'].forEach(id => { const el = $(id); if (el) el.style.zoom = z === 1 ? '' : String(z); });
+  const lv = $('fontLv'); if (lv) lv.textContent = Math.round(z * 100) + '%';
+}
+function mFontGet() { const v = Number(localStorage.getItem('mFontZoom')); return M_FONT_STEPS.indexOf(v) >= 0 ? v : 1; }
+$('btnFont').addEventListener('click', () => {
+  const cur = mFontGet(), next = M_FONT_STEPS[(M_FONT_STEPS.indexOf(cur) + 1) % M_FONT_STEPS.length];
+  localStorage.setItem('mFontZoom', String(next)); mFontApply(next);
+  toast('글자 크기 ' + Math.round(next * 100) + '%');
+});
+mFontApply(mFontGet());
+
 $('btnLogout').addEventListener('click', () => {
   if (!confirm('로그아웃할까요?')) return;
   store.del('session'); location.reload();

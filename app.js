@@ -3998,7 +3998,7 @@ function ldmAlive(x) { return !/취소|반품/.test(String(x.status)) || /요청
 async function viewLedger(month) {
   LDM.month = month || LDM.month || ldmMonthNow();
   loading();
-  try { const d = await api('ldList', { month: LDM.month }); if (!d || !d.ok) throw new Error((d && d.error) || ''); LDM.items = d.items || []; LDM.late = d.lateBefore || []; LDM.since = d.since || ''; }
+  try { const d = await api('ldList', { month: LDM.month }); if (!d || !d.ok) throw new Error((d && d.error) || ''); LDM.items = d.items || []; LDM.late = d.lateBefore || []; LDM.since = d.since || ''; try { LDM.px = await api('pxStatus'); } catch (_) { LDM.px = null; } }
   catch (e) { if (cur === 'ld') $('pane').innerHTML = `<div class="empty">불러오지 못했어요.<br>${esc(e.message || '')}<br><br><button class="btn mini" onclick="viewLedger()">다시 시도</button></div>`; return; }
   if (cur === 'ld') renderLedgerM();
 }
@@ -4019,6 +4019,7 @@ function renderLedgerM() {
       <div style="grid-column:1/3">마진 <b style="color:${s.margin >= 0 ? '#1e8e3e' : '#d93025'}">${ldmWon(s.margin)}원 (${rate}%)</b>${s.noCost ? ` <span style="color:#d93025;font-size:12px">· 구매가 빈 ${s.noCost}건 빠짐</span>` : ''}</div></div>
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">${tb('all', '전체 ' + (all.length - canc.length))}${tb('need', '🛒 발주필요 ' + need.length)}${tb('late', '⏰ 배송지연 ' + late.length)}<button class="btn mini ghost" onclick="ldmAdd()">➕ 직접 추가</button></div>
     <div id="ldmAddBox"></div>
+    ${LDM.px && LDM.px.ok ? `<div class="card" style="font-size:12.5px;background:${LDM.px.on ? (LDM.px.result === '오류' ? '#fff4e5' : '#e8f5e9') : '#f3f0ff'}">🖥 ${LDM.px.on ? `<b>PC가 꺼져 있어도 자동 진행 중</b> (사무실 PC)${LDM.px.last ? ' · 마지막 ' + esc(LDM.px.last.slice(5, 16)) : ''}${LDM.px.result === '오류' ? '<br>⚠ ' + esc(LDM.px.msg || '') : ''}` : 'PC가 꺼져 있어도 모으려면 PC 셀러들의수다 [판매장부]에서 <b>사무실 PC에 맡기기</b>를 해 주세요.'}</div>` : ''}
     <p class="muted" style="font-size:12px;margin:2px">스마트스토어 주문은 PC 셀러들의수다가 30분마다 모아요(스토어 연동 필요)${LDM.since ? ' · ' + esc(LDM.since.slice(0, 16)) + '부터' : ''}.${canc.length ? ` <a href="#" onclick="LDM.showCanc=!LDM.showCanc;renderLedgerM();return false">${LDM.showCanc ? '취소 숨기기' : '취소 ' + canc.length + '건 보기'}</a>` : ''}</p>
     ${list.length ? list.map(x => {
       const dead = !ldmAlive(x);

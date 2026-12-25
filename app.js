@@ -3998,7 +3998,7 @@ function ldmAlive(x) { return !/취소|반품/.test(String(x.status)) || /요청
 async function viewLedger(month) {
   LDM.month = month || LDM.month || ldmMonthNow();
   loading();
-  try { const d = await api('ldList', { month: LDM.month }); if (!d || !d.ok) throw new Error((d && d.error) || ''); LDM.items = d.items || []; LDM.late = d.lateBefore || []; }
+  try { const d = await api('ldList', { month: LDM.month }); if (!d || !d.ok) throw new Error((d && d.error) || ''); LDM.items = d.items || []; LDM.late = d.lateBefore || []; LDM.since = d.since || ''; }
   catch (e) { if (cur === 'ld') $('pane').innerHTML = `<div class="empty">불러오지 못했어요.<br>${esc(e.message || '')}<br><br><button class="btn mini" onclick="viewLedger()">다시 시도</button></div>`; return; }
   if (cur === 'ld') renderLedgerM();
 }
@@ -4007,7 +4007,8 @@ function renderLedgerM() {
   const all = LDM.items, s = { n: 0, sales: 0, settle: 0, cost: 0, margin: 0, noCost: 0 };
   all.forEach(x => { if (!ldmAlive(x)) return; s.n++; s.sales += +x.sales || 0; s.settle += +x.settle || 0; if (x.costSum !== '') { s.cost += +x.costSum || 0; s.margin += +x.margin || 0; } else s.noCost++; });
   const need = all.filter(x => x.kind === '발주필요' && ldmAlive(x)), late = all.concat(LDM.late).filter(x => x.delay === 'Y' && ldmAlive(x) && /결제완료/.test(String(x.status))).sort((a, b) => String(a.due) < String(b.due) ? -1 : 1);
-  const list = LDM.tab === 'need' ? need : LDM.tab === 'late' ? late : all;
+  const canc = all.filter(x => !ldmAlive(x) || x.kind === '취소');
+  const list = LDM.tab === 'need' ? need : LDM.tab === 'late' ? late : (LDM.showCanc ? all : all.filter(x => ldmAlive(x) && x.kind !== '취소'));
   const rate = s.sales ? Math.round(s.margin / s.sales * 1000) / 10 : 0;
   const tb = (k, t) => `<button class="btn mini ${LDM.tab === k ? '' : 'ghost'}" onclick="LDM.tab='${k}';renderLedgerM()">${t}</button>`;
   const kc = { '창고출고': '#1e8e3e', '발주필요': '#d93025', '발주완료': '#1a73e8', '직접입력': '#7b1fa2', '취소': '#888' };
@@ -4016,9 +4017,9 @@ function renderLedgerM() {
     <div class="card" style="display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:13px">
       <div>주문 <b>${s.n}건</b></div><div>총매출 <b>${ldmWon(s.sales)}원</b></div><div>정산예정 <b>${ldmWon(s.settle)}원</b></div><div>원가합 <b>${ldmWon(s.cost)}원</b></div>
       <div style="grid-column:1/3">마진 <b style="color:${s.margin >= 0 ? '#1e8e3e' : '#d93025'}">${ldmWon(s.margin)}원 (${rate}%)</b>${s.noCost ? ` <span style="color:#d93025;font-size:12px">· 구매가 빈 ${s.noCost}건 빠짐</span>` : ''}</div></div>
-    <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">${tb('all', '전체 ' + all.length)}${tb('need', '🛒 발주필요 ' + need.length)}${tb('late', '⏰ 배송지연 ' + late.length)}<button class="btn mini ghost" onclick="ldmAdd()">➕ 직접 추가</button></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">${tb('all', '전체 ' + (all.length - canc.length))}${tb('need', '🛒 발주필요 ' + need.length)}${tb('late', '⏰ 배송지연 ' + late.length)}<button class="btn mini ghost" onclick="ldmAdd()">➕ 직접 추가</button></div>
     <div id="ldmAddBox"></div>
-    <p class="muted" style="font-size:12px;margin:2px">스마트스토어 주문은 PC 셀러들의수다가 30분마다 모아요(스토어 연동 필요).</p>
+    <p class="muted" style="font-size:12px;margin:2px">스마트스토어 주문은 PC 셀러들의수다가 30분마다 모아요(스토어 연동 필요)${LDM.since ? ' · ' + esc(LDM.since.slice(0, 16)) + '부터' : ''}.${canc.length ? ` <a href="#" onclick="LDM.showCanc=!LDM.showCanc;renderLedgerM();return false">${LDM.showCanc ? '취소 숨기기' : '취소 ' + canc.length + '건 보기'}</a>` : ''}</p>
     ${list.length ? list.map(x => {
       const dead = !ldmAlive(x);
       return `<div class="card" style="${dead ? 'opacity:.45' : ''}">

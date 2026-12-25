@@ -3243,7 +3243,15 @@ window.toggleDealPush = async function () {
   await refreshPushBtn();
 };
 // 🔔 앱에 들어올 때마다 — 폰 알림이 꺼져 있으면 켤지 묻는다(11-16 루크). '나중에'는 이번 접속만 안 물음.
+// 12-26: 폰 알림 구독을 지금 로그인한 계정으로 다시 묶음(켤 때 계정에 굳던 버그). 앱 열 때·로그인할 때마다
+async function pushRelink() {
+  try {
+    if (!session || !session.userId || !pushReady() || Notification.permission !== 'granted') return;
+    const cur = await pushCurrentSub(); if (cur) await api('pushSub', { sub: cur.toJSON() });
+  } catch (_) {}
+}
 async function askPushOnOpen() {
+  pushRelink();
   try {
     if (!session || !session.userId) return;
     if (sessionStorage.getItem('pushAsked')) return;

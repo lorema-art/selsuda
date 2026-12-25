@@ -265,7 +265,7 @@ async function viewHome() {
       <button onclick="go('deals')"><i>🏷️</i>오늘의 할인</button>
       <button onclick="go('margin')"><i>💰</i>마진 계산기</button>
       <button onclick="openRecharge()"><i>💳</i>선불 충전</button>
-    </div><button class="navEditLink guideLink" onclick="mGuide()">📖 사용법</button><button class="navEditLink" onclick="mNavEdit()">✏️ 메뉴 편집</button><div id="mMbBanner"></div><div id="mGbBanner"></div>`;
+    </div><button class="navEditLink guideLink" onclick="mGuide()">📖 사용법</button><button class="navEditLink" onclick="mNavEdit()">✏️ 메뉴 편집</button><button class="navEditLink" onclick="mPushFix()">🔔 폰 알림 확인</button><div id="mMbBanner"></div><div id="mGbBanner"></div>`;
   if (notice.length) {
     h += `<div class="sec">📢 공지사항</div>`;
     h += notice.map(n => `<div class="card"><b>${esc(n.title || '')}</b><div class="noticeBox" style="margin-top:8px">${nl2br(n.body || '')}</div></div>`).join('');
@@ -3250,6 +3250,20 @@ async function pushRelink() {
     const cur = await pushCurrentSub(); if (cur) await api('pushSub', { sub: cur.toJSON() });
   } catch (_) {}
 }
+// 🔔 12-26 홈 '폰 알림 확인': 이 폰 알림을 켜거나(꺼져 있으면) 지금 계정으로 다시 묶고 결과를 그대로 보여줌
+window.mPushFix = async function () {
+  if (!pushReady()) { alert(isIOS() && !isStandalone() ? '아이폰은 홈 화면에 설치한 앱에서만 알림이 돼요.' : '이 브라우저는 폰 알림을 지원하지 않아요. 크롬으로 열어 주세요.'); return; }
+  try {
+    if (Notification.permission === 'denied') { alert('알림이 차단돼 있어요.\n주소창 왼쪽 자물쇠(또는 ⓘ) → 권한 → 알림 → 허용으로 바꾼 뒤 새로고침해 주세요.'); return; }
+    if (Notification.permission !== 'granted') { const p = await Notification.requestPermission(); if (p !== 'granted') { toast('알림 권한을 허용해야 받을 수 있어요'); return; } }
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription(), fresh = false;
+    if (!sub) { sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToU8(window.PUSH_PUBKEY) }); fresh = true; }
+    const d = await api('pushSub', { sub: sub.toJSON() });
+    if (d && d.ok) alert('🔔 폰 알림 ' + (fresh ? '켰어요' : '확인 완료') + '\n\n이 폰은 이제 ' + (session.nickname || '') + ' (' + session.userId + ') 계정 알림을 받아요.');
+    else toast('저장에 실패했어요. 잠시 후 다시 눌러 주세요.');
+  } catch (e) { alert('알림 설정 실패: ' + String(e && e.message || e).slice(0, 80)); }
+};
 async function askPushOnOpen() {
   pushRelink();
   try {

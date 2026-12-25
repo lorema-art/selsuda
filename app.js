@@ -1518,6 +1518,7 @@ function renderGroupBuy() {
           <input type="number" inputmode="numeric" class="gbQIn" id="gbQIn_${esc(x.id)}" value="${q}" min="${g.min}" max="${g.cap}" step="${g.step}" onchange="gbSetQ('${esc(x.id)}',0,this.value)">
           <button type="button" class="gbQBtn" onclick="gbSetQ('${esc(x.id)}',1)">＋</button>
           <button type="button" class="gbQMax" onclick="gbSetQ('${esc(x.id)}',0,${g.cap})">최대</button></span></div>` : ''}
+        ${x.expiry ? row('유통기한', `<b>${esc(x.expiry)}</b>`) : ''}
         ${row('예상 판매가 (개당)', won(x.sell))}
         ${row(`예상 마진 (1건 발송 · ${x.set || 1}개 구성 · 네이버 ${x.npct}%${x.fee > 0 || x.feeRate > 0 ? ` · 공구 수수료 ${gbFeePct(x)}%` : ''}${x.shipFee ? ` · 택배비 ${won(x.shipFee)}` : ''})`, won(sm), `color:${col};border-top:1px solid #eee;margin-top:4px;padding-top:5px`)}
         <div id="gbCalc_${esc(x.id)}">${x.joined ? row('결제한 금액', `<b>${won(x.paid)}</b>`) : gbCalcHtml(x, cc)}</div>

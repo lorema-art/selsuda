@@ -3259,7 +3259,11 @@ async function askPushOnOpen() {
       }
       return;                                       // 그 밖에 알림을 못 쓰는 브라우저는 조용히
     }
-    if (await pushCurrentSub()) return;             // 이미 켜져 있음
+    const curSub = await pushCurrentSub();
+    if (curSub) {                                   // 이미 켜져 있음 → 지금 로그인한 계정으로 다시 묶음(12-26: 처음 켤 때 계정에 묶인 채라 다른 계정 알림이 안 오던 것)
+      try { await api('pushSub', { sub: curSub.toJSON() }); } catch (_) {}
+      return;
+    }
     if (Notification.permission === 'denied') {
       sheet(`<h3>🔔 폰 알림이 막혀 있어요</h3>${why}
         <div style="font-size:13.5px;line-height:1.7">예전에 <b>'차단'</b>을 눌러서 여기서 다시 켤 수가 없어요.<br>

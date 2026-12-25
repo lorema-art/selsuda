@@ -133,6 +133,7 @@ $('loginForm').addEventListener('submit', async (e) => {
       session = { userId, nickname: d.nickname || '', cohort: d.cohort || '' };
       store.set('session', session);
       enterMain();
+      setTimeout(mPatchPopup, 1200);
       setTimeout(askPushOnOpen, 2500);   // 🔔 폰 알림 꺼져 있으면 켤지 묻기(11-16)
     } else { msg((d && d.error) || '로그인에 실패했어요.', 'err'); }
   } catch (_) { msg('연결이 오래 걸리고 있어요. 잠시 후 [로그인]을 한 번 더 눌러주세요.', 'err'); }
@@ -182,7 +183,7 @@ function enterMain() {
 let TABCFG = { hidden: new Set(), locked: new Set(), msg: null };
 // 시트의 탭 이름 → 폰 앱의 탭
 const TAB_MAP = {
-  '1:1컨설팅': 'coach', '질문하기': 'ask', '오늘의할인': 'deals', '마진계산기': 'margin', '구매대행': 'buy', '공동구매': 'gb', '매입요청': 'br', '건의사항': 'sg', '가격추이': 'pt', '사입계산기': 'bc', '뜨는상품': 'tr', '온라인사무실': 'office', '소싱주의': 'warn', '주소지확인': 'addr'
+  '1:1컨설팅': 'coach', '질문하기': 'ask', '오늘의할인': 'deals', '마진계산기': 'margin', '구매대행': 'buy', '공동구매': 'gb', '매입요청': 'br', '건의사항': 'sg', '판매장부': 'ld', '가격추이': 'pt', '사입계산기': 'bc', '뜨는상품': 'tr', '온라인사무실': 'office', '소싱주의': 'warn', '주소지확인': 'addr'
 };
 function tabKeyOf(tab) {                     // 폰 탭 → 시트 이름(되찾기)
   for (const k in TAB_MAP) if (TAB_MAP[k] === tab) return k;
@@ -226,7 +227,7 @@ function go(tab) {
   cur = tab;
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
   $('pane').scrollTop = 0;
-  ({ home: viewHome, coach: viewCoach, ask: viewAsk, ship: () => { DL.tab = 'ship'; viewShip(); }, inv: () => { DL.tab = 'inv'; viewShip(); }, buy: viewBuy, gb: viewGroupBuy, br: viewBuyin, sg: viewSuggest, pt: viewPriceTrend, bc: viewBuyCalc, tr: viewTrend, office: viewOffice, warn: viewSWarn, addr: viewAddr, faq: viewFaq, margin: viewMargin, deals: viewDeals }[tab] || viewHome)();
+  ({ home: viewHome, coach: viewCoach, ask: viewAsk, ship: () => { DL.tab = 'ship'; viewShip(); }, inv: () => { DL.tab = 'inv'; viewShip(); }, buy: viewBuy, gb: viewGroupBuy, br: viewBuyin, sg: viewSuggest, ld: () => viewLedger(), pt: viewPriceTrend, bc: viewBuyCalc, tr: viewTrend, office: viewOffice, warn: viewSWarn, addr: viewAddr, faq: viewFaq, margin: viewMargin, deals: viewDeals }[tab] || viewHome)();
 }
 window.go = go;
 const loading = (t) => {
@@ -254,6 +255,7 @@ async function viewHome() {
       <button onclick="go('buy')"><i>🛒</i>구매대행</button>
       <button onclick="go('gb')"><i>🤝</i>공동구매</button>
       <button onclick="go('br')"><i>💸</i>매입요청</button>
+      <button onclick="go('ld')"><i>📒</i>판매장부</button>
       <button onclick="go('pt')"><i>📈</i>가격추이</button>
       <button onclick="go('bc')"><i>🧮</i>사입 계산기</button>
       <button onclick="go('tr')"><i>🚀</i>뜨는 상품</button>
@@ -3748,6 +3750,7 @@ function showSuspendLock(sp) {
     if (['#ship', '#inv', '#buy'].includes(location.hash)) go(location.hash.slice(1));   // 📦 택배 폰알림 눌러 들어온 경우(11-16)
     // 강사가 기수를 바꿨으면 따라잡는다 (바뀌면 화면도 새로 그림)
     refreshSessionCohort().then(function (ch) { if (ch && !['#deals', '#pt', '#gb', '#ship', '#inv', '#buy'].includes(location.hash)) enterMain(); });
+    setTimeout(mPatchPopup, 1200);     // 📢 새 업데이트 내역(확인 누를 때까지 열 때마다)
     setTimeout(askPushOnOpen, 2500);   // 🔔 폰 알림 꺼져 있으면 켤지 묻기(들어올 때마다, 11-16 루크)
   }
   if ('serviceWorker' in navigator) {
@@ -3892,6 +3895,7 @@ window.mGuide = function () {
     ${sec('⑦ 🔎 소싱 도구', `
       <ul><li><b>🏷️ 오늘의 할인</b> — 오픈마켓 할인 상품을 <b>마진과 함께</b> 보여 줘요. 찜은 하루 3개.</li>
       <li><b>📦 내 재고 특가</b> — 택배관리 재고와 같은 상품이 할인에 뜨면 <b>📦 내 재고</b> 표시.</li>
+      <li><b>📒 판매장부</b> — 월별 매출·마진(PC가 스토어 주문을 모음). 발주필요는 구매가 적고 [발주완료], 배송지연은 따로.</li>
       <li><b>📈 가격추이</b> — 네이버 최저가 흐름(최대 6개월), <b>목표가</b> 아래로 떨어지면 알림.</li>
       <li><b>🧮 사입 계산기</b> — 사 오기 전에 <b>3개월 최저가까지 떨어져도</b> 남는지, 넘으면 안 되는 <b>안전 매입가</b>를 계산.</li>
       <li><b>🚀 뜨는 상품</b> — 요즘 검색이 <b>갑자기 늘어난 키워드</b>와 <b>작년 이맘때 뜬 계절 키워드</b>. 같은 키워드 특가가 있으면 같이 보여 줘요.</li>
@@ -3983,4 +3987,116 @@ function dealHistListM() {
       <div class="dhMt">매입가 <b>${c.price ? Number(c.price).toLocaleString() + '원' : '-'}</b> · 마진 <b class="${(c.margin || 0) > 0 ? 'pos' : 'neg'}">${c.margin === null || c.margin === undefined ? '-' : won(c.margin)}</b>${c.category ? ` · ${esc(c.category)}` : ''}</div>
       <div class="dhBtns">${c.url ? `<button class="chip" onclick="openDeal('${esc(c.url)}')">🛒 구매처</button>` : '<span class="muted" style="font-size:11.5px">구매처 링크 없음(예전 기록)</span>'}${c.naverUrl ? `<button class="chip" onclick="openDeal('${esc(c.naverUrl)}')">🟢 네이버 가격비교</button>` : ''}</div>
     </div>`).join('');
+}
+
+// ══════════ 📒 판매장부 (모바일, 12-25) — PC가 모은 장부 보기 + 구매가 적기·발주완료·직접 추가 ══════════
+let LDM = { month: '', items: [], late: [], tab: 'all' };
+const ldmWon = (n) => (n === '' || n == null) ? '' : Math.round(Number(n) || 0).toLocaleString();
+function ldmMonthNow() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
+function ldmShift(m, k) { const d = new Date(Number(m.slice(0, 4)), Number(m.slice(5, 7)) - 1 + k, 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
+function ldmAlive(x) { return !/취소|반품/.test(String(x.status)) || /요청/.test(String(x.status)); }
+async function viewLedger(month) {
+  LDM.month = month || LDM.month || ldmMonthNow();
+  loading();
+  try { const d = await api('ldList', { month: LDM.month }); if (!d || !d.ok) throw new Error((d && d.error) || ''); LDM.items = d.items || []; LDM.late = d.lateBefore || []; }
+  catch (e) { if (cur === 'ld') $('pane').innerHTML = `<div class="empty">불러오지 못했어요.<br>${esc(e.message || '')}<br><br><button class="btn mini" onclick="viewLedger()">다시 시도</button></div>`; return; }
+  if (cur === 'ld') renderLedgerM();
+}
+window.viewLedger = viewLedger;
+function renderLedgerM() {
+  const all = LDM.items, s = { n: 0, sales: 0, settle: 0, cost: 0, margin: 0, noCost: 0 };
+  all.forEach(x => { if (!ldmAlive(x)) return; s.n++; s.sales += +x.sales || 0; s.settle += +x.settle || 0; if (x.costSum !== '') { s.cost += +x.costSum || 0; s.margin += +x.margin || 0; } else s.noCost++; });
+  const need = all.filter(x => x.kind === '발주필요' && ldmAlive(x)), late = all.concat(LDM.late).filter(x => x.delay === 'Y' && ldmAlive(x) && /결제완료/.test(String(x.status))).sort((a, b) => String(a.due) < String(b.due) ? -1 : 1);
+  const list = LDM.tab === 'need' ? need : LDM.tab === 'late' ? late : all;
+  const rate = s.sales ? Math.round(s.margin / s.sales * 1000) / 10 : 0;
+  const tb = (k, t) => `<button class="btn mini ${LDM.tab === k ? '' : 'ghost'}" onclick="LDM.tab='${k}';renderLedgerM()">${t}</button>`;
+  const kc = { '창고출고': '#1e8e3e', '발주필요': '#d93025', '발주완료': '#1a73e8', '직접입력': '#7b1fa2', '취소': '#888' };
+  $('pane').innerHTML = `<div class="sec" style="display:flex;align-items:center;gap:8px">📒 판매장부<span style="flex:1"></span>
+      <a href="#" onclick="viewLedger(ldmShift(LDM.month,-1));return false">◀</a><b style="font-size:14px">${LDM.month.replace('-', '.')}</b><a href="#" onclick="viewLedger(ldmShift(LDM.month,1));return false">▶</a></div>
+    <div class="card" style="display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:13px">
+      <div>주문 <b>${s.n}건</b></div><div>총매출 <b>${ldmWon(s.sales)}원</b></div><div>정산예정 <b>${ldmWon(s.settle)}원</b></div><div>원가합 <b>${ldmWon(s.cost)}원</b></div>
+      <div style="grid-column:1/3">마진 <b style="color:${s.margin >= 0 ? '#1e8e3e' : '#d93025'}">${ldmWon(s.margin)}원 (${rate}%)</b>${s.noCost ? ` <span style="color:#d93025;font-size:12px">· 구매가 빈 ${s.noCost}건 빠짐</span>` : ''}</div></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">${tb('all', '전체 ' + all.length)}${tb('need', '🛒 발주필요 ' + need.length)}${tb('late', '⏰ 배송지연 ' + late.length)}<button class="btn mini ghost" onclick="ldmAdd()">➕ 직접 추가</button></div>
+    <div id="ldmAddBox"></div>
+    <p class="muted" style="font-size:12px;margin:2px">스마트스토어 주문은 PC 셀러들의수다가 30분마다 모아요(스토어 연동 필요).</p>
+    ${list.length ? list.map(x => {
+      const dead = !ldmAlive(x);
+      return `<div class="card" style="${dead ? 'opacity:.45' : ''}">
+        <div style="display:flex;gap:6px;align-items:center"><span style="font-size:11px;color:#fff;background:${kc[x.kind] || '#555'};border-radius:8px;padding:1px 7px">${esc(x.kind || '')}</span>
+          <span class="muted" style="font-size:12px">${esc(String(x.paid || '').slice(5, 16))} · ${esc(x.buyer || '')} · ${esc(x.status || '')}</span></div>
+        <div style="margin:4px 0;font-weight:600;font-size:14px">${esc(x.prod || '')} <span class="muted">× ${+x.qty || 0}</span></div>
+        ${x.delay === 'Y' ? `<div style="font-size:12px;color:#e37400">⏰ 발송기한 ${esc(String(x.due || '').slice(0, 10))}</div>` : ''}
+        <div style="font-size:12.5px">총매출 ${ldmWon(x.sales)} · 정산 ${ldmWon(x.settle)} · 마진 ${x.margin === '' ? '<span style="color:#d93025">구매가 필요</span>' : `<b>${ldmWon(x.margin)}</b>`}</div>
+        ${dead ? '' : `<div style="display:flex;gap:6px;align-items:center;margin-top:6px;font-size:12.5px">개당 구매가 <input inputmode="numeric" value="${x.cost === '' ? '' : +x.cost}" style="width:80px;padding:4px" onchange="ldmEdit('${esc(x.poid)}',{cost:this.value.replace(/[^0-9]/g,'')})">
+          배송비 <input inputmode="numeric" value="${+x.myShip || 0}" style="width:60px;padding:4px" onchange="ldmEdit('${esc(x.poid)}',{myShip:this.value.replace(/[^0-9]/g,'')||0})">
+          ${x.kind === '발주필요' ? `<button class="btn mini" onclick="ldmDone('${esc(x.poid)}')">발주완료</button>` : ''}</div>`}
+      </div>`; }).join('') : '<div class="empty">해당하는 주문이 없어요.</div>'}`;
+}
+window.ldmShift = ldmShift; window.renderLedgerM = renderLedgerM;
+window.ldmEdit = async (p, extra) => {
+  const it = LDM.items.concat(LDM.late).find(x => x.poid === p); if (!it) return;
+  try { const r = await api('ldEdit', Object.assign({ month: String(it.paid).slice(0, 7), poid: p }, extra)); if (!r || !r.ok) return alert((r && r.error) || '저장하지 못했어요'); Object.assign(it, r.item); renderLedgerM(); }
+  catch (e) { alert('저장하지 못했어요'); }
+};
+window.ldmDone = async (p) => {
+  const it = LDM.items.concat(LDM.late).find(x => x.poid === p); if (!it) return;
+  let cost = it.cost; if (cost === '') { const v = prompt('개당 구매가(1개 가격)를 적어 주세요', ''); if (v == null) return; cost = String(v).replace(/[^0-9]/g, ''); if (!cost) return; }
+  await window.ldmEdit(p, { cost, kind: '발주완료' });
+};
+window.ldmAdd = () => {
+  const b = $('ldmAddBox'); if (!b) return; if (b.innerHTML) { b.innerHTML = ''; return; }
+  const today = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
+  b.innerHTML = `<div class="card" style="display:grid;gap:6px;font-size:13px">
+    <input id="lmDate" value="${today}"><input id="lmSite" placeholder="판매처 (예: 쿠팡)"><input id="lmProd" placeholder="상품명">
+    <input id="lmQty" inputmode="numeric" placeholder="수량 (1)"><input id="lmSales" inputmode="numeric" placeholder="총매출(고객 결제)">
+    <input id="lmSettle" inputmode="numeric" placeholder="정산금액 (비우면 총매출)"><input id="lmCost" inputmode="numeric" placeholder="개당 구매가"><input id="lmShip" inputmode="numeric" placeholder="내 배송비 (0)">
+    <button class="btn" onclick="ldmAddSave()">추가</button></div>`;
+};
+window.ldmAddSave = async () => {
+  const v = (id) => ($(id) && $(id).value || '').trim(), n = (id) => v(id).replace(/[^0-9]/g, '');
+  if (!v('lmProd')) return alert('상품명을 적어 주세요');
+  let r = null;
+  try { r = await api('ldAdd', { paid: v('lmDate'), site: v('lmSite') || '직접입력', product: v('lmProd'), qty: n('lmQty') || 1, sales: n('lmSales'), settle: n('lmSettle'), cost: n('lmCost'), myShip: n('lmShip') || 0 }); } catch (_) {}
+  if (!r || !r.ok) return alert((r && r.error) || '추가하지 못했어요');
+  viewLedger(String(r.item.paid).slice(0, 7));
+};
+
+// ══════════ 📢 업데이트 내역 팝업 (모바일, 12-25) — 패치노트 맨 위가 바뀌면 열 때마다, [확인했습니다] 누르면 다음 업데이트까지 안 뜸 ══════════
+function mPnParse(txt) {
+  const lines = String(txt || '').replace(/\r/g, '').split('\n'), secs = []; let cur = null, item = null;
+  for (let i = 0; i < lines.length; i++) {
+    const L = lines[i];
+    if (/^─{6,}/.test(L)) { const h = (lines[i + 1] || '').trim(); if (h && /^─{6,}/.test(lines[i + 2] || '')) { cur = { title: h.replace(/^\[최신\]\s*/, ''), items: [] }; secs.push(cur); item = null; i += 2; } continue; }
+    if (!cur || /^━/.test(L)) continue;
+    const t = L.trim(); if (!t) continue;
+    if (!/^\s/.test(L)) { const m = t.match(/^(\S+)\s*\[([^\]]+)\]\s*(.*)$/); item = { icon: m ? m[1] : '✨', tag: m ? m[2] : '', title: m ? m[3] : t, bullets: [] }; cur.items.push(item); }
+    else if (item) { if (/^[•·\-]/.test(t)) item.bullets.push(t.replace(/^[•·\-]\s*/, '')); else if (item.bullets.length) item.bullets[item.bullets.length - 1] += ' ' + t; else item.bullets.push(t); }
+  }
+  return secs.filter(s => s.items.length);
+}
+async function mPatchPopup() {
+  try {
+    const txt = await fetch('patchnote.txt', { cache: 'no-store' }).then(r => r.ok ? r.text() : '');
+    const secs = mPnParse(txt); if (!secs.length) return;
+    const seen = store.get('pnSeenTitle', ''); if (seen === secs[0].title) return;
+    let show = []; for (const s of secs) { if (s.title === seen) break; show.push(s); }
+    show = (seen ? show : secs).slice(0, seen ? 5 : 2);
+    const tagC = (t) => /새 기능/.test(t) ? ['#ff6b6b', 'NEW'] : /개선/.test(t) ? ['#4dabf7', 'UP'] : /수정|고침|버그/.test(t) ? ['#51cf66', 'FIX'] : ['#b197fc', '•'];
+    const ov = document.createElement('div'); ov.id = 'mPn';
+    ov.innerHTML = `<style>
+      #mPn{position:fixed;inset:0;z-index:99990;background:rgba(8,10,25,.75);display:flex;align-items:center;justify-content:center;padding:14px}
+      #mPn .b{width:100%;max-width:520px;max-height:88vh;display:flex;flex-direction:column;border-radius:16px;overflow:hidden;background:#141833;color:#e8ebff;animation:mpnPop .35s cubic-bezier(.2,.9,.3,1.2)}
+      @keyframes mpnPop{from{transform:translateY(24px) scale(.96);opacity:0}to{transform:none;opacity:1}}
+      #mPn .t{padding:18px 18px 14px;background:linear-gradient(135deg,#5b4bff,#b14bff 55%,#ff6bab)} #mPn .t small{letter-spacing:3px;font-weight:700;font-size:11px;opacity:.85} #mPn .t h2{margin:3px 0 0;font-size:21px;color:#fff}
+      #mPn .l{overflow:auto;padding:4px 16px 8px} #mPn .d{font-weight:700;color:#aab4ff;font-size:13px;border-bottom:1px solid rgba(170,180,255,.2);padding:12px 0 5px;margin-bottom:6px}
+      #mPn .i{background:rgba(255,255,255,.05);border-radius:11px;padding:10px 12px;margin:7px 0;border-left:3px solid #7c6bff} #mPn .i b{color:#fff;font-size:14px}
+      #mPn .g{font-size:10.5px;font-weight:700;color:#fff;border-radius:6px;padding:1px 6px;margin:0 5px} #mPn ul{margin:6px 0 0;padding-left:18px} #mPn li{font-size:13px;line-height:1.55;color:#cfd5ff}
+      #mPn .k{display:flex;gap:8px;padding:12px 16px 16px;background:#10132a} #mPn .k button{flex:1;border:0;border-radius:10px;padding:12px;font-size:14px;font-weight:700}
+    </style><div class="b"><div class="t"><small>UPDATE NOTES</small><h2>✨ 셀러들의 수다 업데이트</h2></div><div class="l">${show.map((s, si) => `<div class="d">${si === 0 ? '🆕 ' : ''}${esc(s.title)}</div>` +
+      s.items.map(it => { const [c, w] = tagC(it.tag); return `<div class="i">${esc(it.icon)}<span class="g" style="background:${c}">${w}</span><b>${esc(it.title)}</b>${it.bullets.length ? `<ul>${it.bullets.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</div>`; }).join('')).join('')}</div>
+      <div class="k"><button id="mPnL" style="background:transparent;color:#99a;border:1px solid #445">나중에</button><button id="mPnO" style="background:linear-gradient(135deg,#5b4bff,#b14bff);color:#fff">확인했습니다 ✔</button></div></div>`;
+    document.body.appendChild(ov);
+    $('mPnL').onclick = () => ov.remove();
+    $('mPnO').onclick = () => { store.set('pnSeenTitle', secs[0].title); ov.remove(); };
+  } catch (_) {}
 }

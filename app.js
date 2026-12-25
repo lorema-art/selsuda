@@ -1005,9 +1005,29 @@ function renderShip() {
   if (DL.notice) h += `<div class="noticeBox" style="margin-bottom:12px">${nl2br(DL.notice)}</div>`;
   h += `<button class="btn ghost" style="width:100%;margin:0 0 12px" onclick="mpInquiry()">💬 물류담당자에게 문의</button>`;
   h = `<div class="sec" style="margin-top:2px">${DL.tab === 'inv' ? '📦 재고관리' : '🚚 배송요청'}</div>` + h;   // 11-03 메뉴 분리: 토글 대신 제목
+  if (DL.tab !== 'inv') h += `<div id="mAsToday">${_mAs ? mAsHtml(_mAs.items) : ''}</div>`;   // 🤖 12-25 오늘 스토어 주문 자동 배송요청
   h += DL.tab === 'inv' ? paneInv() : paneShip();
   $('pane').innerHTML = h;
-  if (DL.tab === 'ship') { try { dlInfo(); } catch (_) {} }
+  if (DL.tab === 'ship') { try { dlInfo(); } catch (_) {} mAsLoad(); }
+}
+// 🤖 12-25 자동 배송요청(PC 셀러들의수다·가격관리가 스토어 주문을 보고 넣음) — 폰은 '오늘 무엇이 요청됐나' 보기만
+let _mAs = null;
+async function mAsLoad() {
+  try {
+    if (!_mAs || Date.now() - _mAs.t > 120000) { const d = await dlApi('autoShipLog', { days: 1 }); if (!d || !d.ok) return; _mAs = { t: Date.now(), items: d.items || [] }; }
+    const box = $('mAsToday'); if (box) box.innerHTML = mAsHtml(_mAs.items);
+  } catch (_) {}
+}
+function mAsHtml(items) {
+  if (!items || !items.length) return '';
+  const nm = s => String(s || '').replace(/^\s*(?:\[[^\]]*\]\s*)+/, '').trim();
+  const col = r => (r === '요청됨' || r === '이미 요청') ? '#2bb673' : (r === '주문취소' || r === '켜기 전 주문' ? '#8a90a0' : '#e0457e');
+  const ok = items.filter(x => x.res === '요청됨' || x.res === '이미 요청').length;
+  return `<details class="card" style="margin:0 0 12px" ${ok < items.length ? 'open' : ''}><summary style="font-weight:700">🤖 오늘 스토어 주문 자동 배송요청 <span class="muted" style="font-weight:400">(요청 ${ok} / 주문 ${items.length})</span></summary>
+    <div class="muted" style="font-size:12px;margin:6px 0">창고에 있는 상품(이름이 똑같은 것)은 PC 프로그램이 알아서 배송요청·발주확인해요. 자동으로 들어간 주문은 직접 또 넣지 마세요.</div>`
+    + items.map(x => `<div style="border-top:1px solid #eee;padding:7px 0;font-size:13px"><b style="color:${col(x.res)}">${esc(x.res)}</b> · ${esc(String(x.paid || '').slice(11, 16))} · ${esc(x.receiver)} · ${esc(nm(x.name))}${x.option ? ' / ' + esc(x.option) : ''} × ${x.qty}`
+      + (x.invoice ? `<div style="font-size:12px;color:#777">🚚 ${esc(x.courier || '')} ${esc(x.invoice)}</div>` : '')
+      + (x.why ? `<div style="font-size:12px;color:${col(x.res)}">${esc(x.why)}</div>` : '') + `</div>`).join('') + `</details>`;
 }
 window.dlTab = (t) => { go(t === 'inv' ? 'inv' : 'ship'); };
 // 🗂 12-07 예전 내역 보기: 30일 지난 완료건(보관 탭)은 눌렀을 때만 받아 목록에 합침(PC와 같은 getOldShipments)

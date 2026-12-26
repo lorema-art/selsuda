@@ -666,7 +666,9 @@ async function viewCoach() {
   CO.weekQuota = Number(d.weekQuota != null ? d.weekQuota : 1);
   CO.myWeeks = {};
   mine.forEach(b => { const mo = monOf(b.date); if (mo) CO.myWeeks[mo] = (CO.myWeeks[mo] || 0) + 1; });
-  let h = `<div class="card bal"><span>남은 신청 횟수</span><b>${d.remaining}회</b></div>`;
+  let h = d.remainInst != null
+    ? `<div class="card bal"><span>코치 컨설팅 남은 횟수</span><b>${d.remaining}회</b></div><div class="card bal"><span>강사 컨설팅 남은 횟수</span><b>${d.remainInst}회</b></div>`
+    : `<div class="card bal"><span>남은 신청 횟수</span><b>${d.remaining}회</b></div>`;
   if (mine.length) {
     h += `<div class="sec">📌 내가 신청한 자리</div>` + mine.map(b => `
       <div class="item"><div class="h">
@@ -759,7 +761,7 @@ window.coSubmit = async function () {
       date: CO.pick.date, time: CO.pick.time, difficulty: diff, mode,
       topic: CO.topic ? CO.topic.name : '', owner: CO.topic ? CO.topic.owner : ''
     });
-    if (d && d.ok) { closeSheet(); toast('신청 완료' + (d.coach ? ` · 담당 ${d.coach}` : '')); viewCoach(); }
+    if (d && d.ok) { closeSheet(); toast('신청 완료' + (d.coach ? ` · 담당 ${d.coach}` : '') + (d.remainKind ? ` · 남은 ${d.remainKind} ${d.remaining}회` : '')); viewCoach(); }
     else { alert((d && d.error) || '신청에 실패했어요.'); btn.disabled = false; btn.textContent = '신청하기'; }
   } catch (_) { alert('연결 오류로 신청하지 못했어요.'); btn.disabled = false; btn.textContent = '신청하기'; }
 };

@@ -4058,6 +4058,7 @@ function renderLedgerM() {
         <div style="font-size:12.5px">총매출 ${ldmWon(x.sales)} · 정산 ${ldmWon(x.settle)} · 마진 ${x.margin === '' ? '<span style="color:#d93025">구매가 필요</span>' : `<b>${ldmWon(x.margin)}</b>`}</div>
         ${dead ? '' : `<div style="display:flex;gap:6px;align-items:center;margin-top:6px;font-size:12.5px">개당 구매가 <input inputmode="numeric" value="${x.cost === '' ? '' : +x.cost}" style="width:80px;padding:4px" onchange="ldmEdit('${esc(x.poid)}',{cost:this.value.replace(/[^0-9]/g,'')})">
           배송비 <input inputmode="numeric" value="${+x.myShip || 0}" style="width:60px;padding:4px" onchange="ldmEdit('${esc(x.poid)}',{myShip:this.value.replace(/[^0-9]/g,'')||0})">
+          적립금 <input inputmode="numeric" value="${x.bonus === '' || x.bonus == null ? '' : +x.bonus}" placeholder="0" style="width:60px;padding:4px" onchange="ldmEdit('${esc(x.poid)}',{bonus:this.value.replace(/[^0-9]/g,'')})">
           ${x.kind === '발주필요' ? `<button class="btn mini" onclick="ldmDone('${esc(x.poid)}')">발주완료</button>` : ''}</div>`}
       </div>`; }).join('') : '<div class="empty">해당하는 주문이 없어요.</div>'}`;
 }
@@ -4078,23 +4079,23 @@ window.ldmAdd = () => {
   b.innerHTML = `<div class="card" style="display:grid;gap:6px;font-size:13px">
     <input id="lmDate" value="${today}"><input id="lmBuy" placeholder="구매처 (예: 도매꾹)"><input id="lmProd" placeholder="상품명">
     <input id="lmQty" inputmode="numeric" placeholder="수량 (1)"><input id="lmSales" inputmode="numeric" placeholder="총매출(고객 결제)">
-    <input id="lmRate" inputmode="decimal" placeholder="수수료율 % (예: 10.8)"><input id="lmCost" inputmode="numeric" placeholder="개당 구매가"><input id="lmShip" inputmode="numeric" placeholder="내 배송비 (0)">
+    <input id="lmRate" inputmode="decimal" placeholder="수수료율 % (예: 10.8)"><input id="lmCost" inputmode="numeric" placeholder="개당 구매가"><input id="lmShip" inputmode="numeric" placeholder="내 배송비 (0)"><input id="lmBonus" inputmode="numeric" placeholder="적립금(보너스) (0)">
     <div style="font-size:13.5px">주문 마진(자동) <b id="lmMargin">-</b></div>
     <button class="btn" onclick="ldmAddSave()">추가</button></div>`;
   const calc = () => {   // 마진 = 총매출×(1−수수료율) − 개당 구매가×수량 − 내 배송비
     const num = (id) => Number(String(($(id) || {}).value || '').replace(/[^0-9.]/g, '')) || 0;
     const sales = num('lmSales'), rate = Math.min(100, num('lmRate')), qty = num('lmQty') || 1, el = $('lmMargin');
     if (!el) return; if (!sales || String($('lmCost').value).trim() === '') { el.textContent = '-'; el.style.color = ''; return; }
-    const m = Math.round(sales * (1 - rate / 100)) - num('lmCost') * qty - num('lmShip');
+    const m = Math.round(sales * (1 - rate / 100)) - num('lmCost') * qty - num('lmShip') + num('lmBonus');
     el.textContent = ldmWon(m) + '원';   // 금액만 el.style.color = m >= 0 ? '#1e8e3e' : '#d93025';
   };
-  ['lmSales', 'lmRate', 'lmQty', 'lmCost', 'lmShip'].forEach(id => $(id) && $(id).addEventListener('input', calc));
+  ['lmSales', 'lmRate', 'lmQty', 'lmCost', 'lmShip', 'lmBonus'].forEach(id => $(id) && $(id).addEventListener('input', calc));
 };
 window.ldmAddSave = async () => {
   const v = (id) => ($(id) && $(id).value || '').trim(), n = (id) => v(id).replace(/[^0-9]/g, '');
   if (!v('lmProd')) return alert('상품명을 적어 주세요');
   let r = null;
-  try { r = await api('ldAdd', { paid: v('lmDate'), site: '직접입력', buyFrom: v('lmBuy'), product: v('lmProd'), qty: n('lmQty') || 1, sales: n('lmSales'), feeRate: v('lmRate').replace(/[^0-9.]/g, ''), cost: n('lmCost'), myShip: n('lmShip') || 0 }); } catch (_) {}
+  try { r = await api('ldAdd', { paid: v('lmDate'), site: '직접입력', buyFrom: v('lmBuy'), product: v('lmProd'), qty: n('lmQty') || 1, sales: n('lmSales'), feeRate: v('lmRate').replace(/[^0-9.]/g, ''), cost: n('lmCost'), myShip: n('lmShip') || 0, bonus: n('lmBonus') }); } catch (_) {}
   if (!r || !r.ok) return alert((r && r.error) || '추가하지 못했어요');
   viewLedger(String(r.item.paid).slice(0, 7));
 };

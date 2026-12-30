@@ -484,3 +484,6 @@ label.btn{display:inline-flex;align-items:center;justify-content:center;cursor:p
 .trDeals a{color:#1d4ed8;text-decoration:none}.trDeals a em{font-style:normal;font-weight:700;color:#111827}
 .trLock{color:#6b7280}
 .trNv{margin-top:6px}
+
+/* 12-31 반품제품 훼손수량 — 재고 합계와 따로 */
+.dmg{margin-top:2px;font-size:10.5px;font-weight:700;color:#b71c1c;background:#fdecea;border-radius:999px;padding:1px 6px;display:inline-block}

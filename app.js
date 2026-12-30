@@ -4033,7 +4033,10 @@ async function viewLedger(month) {
 window.viewLedger = viewLedger;
 function renderLedgerM() {
   const all = LDM.items, s = { n: 0, sales: 0, settle: 0, cost: 0, margin: 0, noCost: 0 };
-  all.forEach(x => { if (!ldmAlive(x)) return; s.n++; s.sales += +x.sales || 0; s.settle += +x.settle || 0; if (x.costSum !== '') { s.cost += +x.costSum || 0; s.margin += +x.margin || 0; } else s.noCost++; });
+  // 12-30 입금대기(무통장) 주문은 네이버 정산예정이 0 → 정산 나오기 전엔 마진 계산에서 뺌
+  const ldmWait = x => (+x.sales || 0) > 0 && !((+x.settle || 0) > 0), ldmWaitTxt = x => /입금대기/.test(String(x.status || '')) ? '입금 전' : '정산 전';
+  s.wait = 0;
+  all.forEach(x => { if (!ldmAlive(x)) return; s.n++; s.sales += +x.sales || 0; s.settle += +x.settle || 0; if (ldmWait(x)) s.wait++; else if (x.costSum !== '') { s.cost += +x.costSum || 0; s.margin += +x.margin || 0; } else s.noCost++; });
   const need = all.filter(x => x.kind === '발주필요' && ldmAlive(x)), late = all.concat(LDM.late).filter(x => x.delay === 'Y' && ldmAlive(x) && /결제완료/.test(String(x.status))).sort((a, b) => String(a.due) < String(b.due) ? -1 : 1);
   const canc = all.filter(x => !ldmAlive(x) || x.kind === '취소');
   const list = LDM.tab === 'need' ? need : LDM.tab === 'late' ? late : (LDM.showCanc ? all : all.filter(x => ldmAlive(x) && x.kind !== '취소'));
@@ -4044,7 +4047,7 @@ function renderLedgerM() {
       <a href="#" onclick="viewLedger(ldmShift(LDM.month,-1));return false">◀</a><b style="font-size:14px">${LDM.month.replace('-', '.')}</b><a href="#" onclick="viewLedger(ldmShift(LDM.month,1));return false">▶</a></div>
     <div class="card" style="display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:13px">
       <div>주문 <b>${s.n}건</b></div><div>총매출 <b>${ldmWon(s.sales)}원</b></div><div>정산예정 <b>${ldmWon(s.settle)}원</b></div><div>원가합 <b>${ldmWon(s.cost)}원</b></div>
-      <div style="grid-column:1/3">마진 <b style="color:${s.margin >= 0 ? '#1e8e3e' : '#d93025'}">${ldmWon(s.margin)}원</b>${s.noCost ? ` <span style="color:#d93025;font-size:12px">· 구매가 빈 ${s.noCost}건 빠짐</span>` : ''}</div></div>
+      <div style="grid-column:1/3">마진 <b style="color:${s.margin >= 0 ? '#1e8e3e' : '#d93025'}">${ldmWon(s.margin)}원</b>${s.noCost ? ` <span style="color:#d93025;font-size:12px">· 구매가 빈 ${s.noCost}건 빠짐</span>` : ''}${s.wait ? ` <span class="muted" style="font-size:12px">· 입금 전 ${s.wait}건 빠짐</span>` : ''}</div></div>
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">${tb('all', '전체 ' + (all.length - canc.length))}${tb('need', '🛒 발주필요 ' + need.length)}${tb('late', '⏰ 배송지연 ' + late.length)}<button class="btn mini ghost" onclick="ldmAdd()">➕ 직접 추가</button></div>
     <div id="ldmAddBox"></div>
     ${LDM.px && LDM.px.ok ? `<div class="card" style="font-size:12.5px;background:${LDM.px.on ? (LDM.px.result === '오류' ? '#fff4e5' : '#e8f5e9') : '#f3f0ff'}">🖥 ${LDM.px.on ? `<b>PC가 꺼져 있어도 자동 진행 중</b> (사무실 PC)${LDM.px.last ? ' · 마지막 ' + esc(LDM.px.last.slice(5, 16)) : ''}${LDM.px.result === '오류' ? '<br>⚠ ' + esc(LDM.px.msg || '') : ''}` : 'PC가 꺼져 있어도 모으려면 PC 셀러들의수다 [판매장부]에서 <b>사무실 PC에 맡기기</b>를 해 주세요.'}</div>` : ''}
@@ -4057,7 +4060,7 @@ function renderLedgerM() {
         <div style="margin:4px 0;font-weight:600;font-size:14px">${esc(x.prod || '')} <span class="muted">× ${+x.qty || 0}</span></div>
         ${x.buyFrom ? `<div class="muted" style="font-size:12px">구매처 ${esc(x.buyFrom)}${x.feeRate !== '' && x.feeRate != null ? ' · 수수료 ' + esc(String(x.feeRate)) + '%' : ''}</div>` : ''}
         ${x.delay === 'Y' ? `<div style="font-size:12px;color:#e37400">⏰ 발송기한 ${esc(String(x.due || '').slice(0, 10))}</div>` : ''}
-        <div style="font-size:12.5px">총매출 ${ldmWon(x.sales)} · 정산 ${ldmWon(x.settle)} · 마진 ${x.margin === '' ? '<span style="color:#d93025">구매가 필요</span>' : `<b>${ldmWon(x.margin)}</b>`}</div>
+        <div style="font-size:12.5px">총매출 ${ldmWon(x.sales)} · 정산 ${ldmWait(x) ? `<span class="muted">${ldmWaitTxt(x)}</span>` : ldmWon(x.settle)} · 마진 ${ldmWait(x) ? `<span class="muted">${ldmWaitTxt(x)}</span>` : x.margin === '' ? '<span style="color:#d93025">구매가 필요</span>' : `<b>${ldmWon(x.margin)}</b>`}</div>
         ${dead ? '' : `<div style="display:flex;gap:6px;align-items:center;margin-top:6px;font-size:12.5px">개당 구매가 <input inputmode="numeric" value="${x.cost === '' ? '' : +x.cost}" style="width:80px;padding:4px" onchange="ldmEdit('${esc(x.poid)}',{cost:this.value.replace(/[^0-9]/g,'')})">
           배송비 <input inputmode="numeric" value="${+x.myShip || 0}" style="width:60px;padding:4px" onchange="ldmEdit('${esc(x.poid)}',{myShip:this.value.replace(/[^0-9]/g,'')||0})">
           적립금 <input inputmode="numeric" value="${x.bonus === '' || x.bonus == null ? '' : +x.bonus}" placeholder="0" style="width:60px;padding:4px" onchange="ldmEdit('${esc(x.poid)}',{bonus:this.value.replace(/[^0-9]/g,'')})">

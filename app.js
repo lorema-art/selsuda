@@ -1018,17 +1018,25 @@ function renderShip() {
 let _mAs = null;
 async function mAsLoad() {
   try {
-    if (!_mAs || Date.now() - _mAs.t > 120000) { const d = await dlApi('autoShipLog', { days: 1 }); if (!d || !d.ok) return; _mAs = { t: Date.now(), items: d.items || [] }; }
-    const box = $('mAsToday'); if (box) box.innerHTML = mAsHtml(_mAs.items);
+    if (!_mAs || Date.now() - _mAs.t > 120000) { const d = await dlApi('autoShipLog', { days: 1 }); if (!d || !d.ok) return; _mAs = { t: Date.now(), items: d.items || [], off: !!d.off }; }
+    const box = $('mAsToday'); if (box) box.innerHTML = mAsHtml(_mAs.items, _mAs.off);
   } catch (_) {}
 }
-function mAsHtml(items) {
-  if (!items || !items.length) return '';
+// 🤖 12-30 폰에서도 켜고 끔(택배두뇌가 학생별로 기억 → PC 앱·가격관리·사무실 PC 모두 따름)
+window.mAsToggle = async function (off) {
+  const d = await dlApi('autoShipPref', { off: !!off }).catch(() => null);
+  if (!d || !d.ok) { toast('바꾸지 못했어요. 다시 눌러주세요.'); return; }
+  toast(d.off ? '자동 배송요청을 껐어요' : '자동 배송요청을 켰어요');
+  if (_mAs) _mAs.off = !!d.off; const box = $('mAsToday'); if (box && _mAs) box.innerHTML = mAsHtml(_mAs.items, _mAs.off);
+};
+function mAsHtml(items, off) {
+  const sw = `<div class="muted" style="font-size:12px;margin:4px 0">자동 배송요청 지금 <b>${off ? '꺼짐' : '켜짐'}</b> · <a href="#" onclick="mAsToggle(${off ? 'false' : 'true'});return false">${off ? '켜기' : '끄기'}</a></div>`;
+  if (!items || !items.length) return off ? `<div class="card" style="margin:0 0 12px">🤖 ${sw}</div>` : '';
   const nm = s => String(s || '').replace(/^\s*(?:\[[^\]]*\]\s*)+/, '').trim();
   const col = r => (r === '요청됨' || r === '이미 요청') ? '#2bb673' : (r === '주문취소' || r === '켜기 전 주문' ? '#8a90a0' : '#e0457e');
   const ok = items.filter(x => x.res === '요청됨' || x.res === '이미 요청').length;
   return `<details class="card" style="margin:0 0 12px" ${ok < items.length ? 'open' : ''}><summary style="font-weight:700">🤖 오늘 스토어 주문 자동 배송요청 <span class="muted" style="font-weight:400">(요청 ${ok} / 주문 ${items.length})</span></summary>
-    <div class="muted" style="font-size:12px;margin:6px 0">창고에 있는 상품(이름이 똑같은 것)은 PC 프로그램이 알아서 배송요청·발주확인해요. 자동으로 들어간 주문은 직접 또 넣지 마세요.</div>`
+    <div class="muted" style="font-size:12px;margin:6px 0">창고에 있는 상품(이름이 똑같은 것)은 PC 프로그램이 알아서 배송요청·발주확인해요. 자동으로 들어간 주문은 직접 또 넣지 마세요.</div>${sw}`
     + items.map(x => `<div style="border-top:1px solid #eee;padding:7px 0;font-size:13px"><b style="color:${col(x.res)}">${esc(x.res)}</b> · ${esc(String(x.paid || '').slice(11, 16))} · ${esc(x.receiver)} · ${esc(nm(x.name))}${x.option ? ' / ' + esc(x.option) : ''} × ${x.qty}`
       + (x.invoice ? `<div style="font-size:12px;color:#777">🚚 ${esc(x.courier || '')} ${esc(x.invoice)}</div>` : '')
       + (x.why ? `<div style="font-size:12px;color:${col(x.res)}">${esc(x.why)}</div>` : '') + `</div>`).join('') + `</details>`;

@@ -1006,6 +1006,7 @@ function renderShip() {
   }
   // ⚡ 12-03 루크: 당일 검수 요청은 배송요청 맨 위(잔액 바로 아래)
   if (DL.tab !== 'inv') h += `<button class="btn" style="width:100%;margin:0 0 12px;background:#e65100" onclick="mRush()">⚡ 당일 검수 요청 <span style="font-weight:400;font-size:12px;opacity:.9">(1건 5,000원 · 오후 3시 마감)</span></button>`;
+  h += mFee27Box(DL.tab === 'inv' ? 'inv' : 'ship');   // 💰 27-01 요금 개편 안내
   if (DL.notice) h += `<div class="noticeBox" style="margin-bottom:12px">${nl2br(DL.notice)}</div>`;
   h += `<button class="btn ghost" style="width:100%;margin:0 0 12px" onclick="mpInquiry()">💬 물류담당자에게 문의</button>`;
   h = `<div class="sec" style="margin-top:2px">${DL.tab === 'inv' ? '📦 재고관리' : '🚚 배송요청'}</div>` + h;   // 11-03 메뉴 분리: 토글 대신 제목
@@ -2321,6 +2322,34 @@ window.mInvLoadOld = async (btn) => {
   } catch (_) { if (btn) { btn.disabled = false; btn.textContent = '🗂 예전 내역 다시 불러오기 (연결이 불안정해요)'; } }
 };
 
+// 💰 2027-01-01 택배 요금 개편(뷰셀 12-31) — PC 앱 dlFee27Box 와 같은 내용
+const FEE27M = { supRet: 1000, icebox: 1500, icepack: 400, island: 3000, jeju: 6000 };
+function mFee27Box(kind) {
+  const w = (n) => n.toLocaleString() + '원';
+  const rows = [
+    ['📦 공급처(구매처) 반품', w(FEE27M.supRet) + ' (포장 인건비)', kind === 'inv'],
+    ['🧊 아이스박스 포장', w(FEE27M.icebox) + ' (신청 시)', kind === 'ship'],
+    ['❄️ 아이스팩 포장', '1개 ' + w(FEE27M.icepack) + ' (신청 시)', kind === 'ship'],
+    ['🏝 도서산간', '+' + w(FEE27M.island) + ' (무게·크기 따라 추가)', false],
+    ['🍊 제주도', '+' + w(FEE27M.jeju) + ' (무게·크기 따라 추가)', false],
+  ];
+  return `<details class="card" style="margin:0 0 12px;background:#eef8ff;border:1px solid #bfe0ff"${Date.now() < Date.parse('2027-01-15T00:00:00+09:00') ? ' open' : ''}>
+    <summary style="font-weight:700;color:#1f5fa8;cursor:pointer">📢 1월 1일부터 택배 요금이 바뀌어요</summary>
+    <div style="font-size:12.5px;margin-top:6px">${rows.map(r => `<div style="display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-bottom:1px dashed #d6e8fb${r[2] ? ';font-weight:700;color:#b0410b' : ''}"><span>${r[0]}</span><span style="text-align:right">${r[1]}</span></div>`).join('')}
+    <p class="muted" style="font-size:12px;margin:6px 0 0">· 모두 택배비(선불 잔액)에서 빠져요 · 1월 1일 이후 접수분부터<br>· 아이스박스·아이스팩은 배송요청 때 골라야 넣어 드려요(<b>안 고르면 미포함</b>)<br>· 제주도 주소는 발송될 때 자동으로 추가배송비가 빠져요</p></div>
+  </details>`;
+}
+window.mFeeHint = function () {
+  const el = $('mFeeHint'); if (!el) return;
+  const box = $('dlIceBox') && $('dlIceBox').checked, pk = Number(($('dlIcePack') || {}).value || 0);
+  const addr = String(($('dlAddr') || {}).value || '').replace(/^\s*[\[(]?\d{5}[\])]?\s*/, '').trim();
+  const jeju = /^제주/.test(addr) || /제주특별자치도|서귀포시/.test(addr);
+  const parts = [];
+  if (box) parts.push('아이스박스 ' + FEE27M.icebox.toLocaleString() + '원');
+  if (pk > 0) parts.push('아이스팩 ' + pk + '개 ' + (FEE27M.icepack * pk).toLocaleString() + '원');
+  if (jeju) parts.push('제주 추가배송비 ' + FEE27M.jeju.toLocaleString() + '원');
+  el.innerHTML = parts.length ? `<div style="font-size:12.5px;color:#8a4b00;background:#fff6e5;border:1px solid #ffd99a;border-radius:8px;padding:6px 10px;margin:6px 0">💰 기본 택배비에 더해서 빠져요: ${parts.join(' + ')}</div>` : '';
+};
 function paneShip() {
   const inStock = DL.inv.map((it, i) => ({ it, i })).filter(x => Number(x.it.qty) > 0);
   let h = `<div class="sec">✏️ 새 배송요청</div>`;
@@ -2335,8 +2364,14 @@ function paneShip() {
       <label class="lbl">수량</label><input id="dlQty" type="number" min="1" value="1">
       <label class="lbl">받는사람</label><input id="dlRcv" type="text" placeholder="예) 홍길동">
       <label class="lbl">연락처</label><input id="dlPh" type="tel" inputmode="numeric" placeholder="010-0000-0000">
-      <label class="lbl">주소</label><textarea id="dlAddr" style="min-height:64px" placeholder="도로명 주소 + 상세주소"></textarea>
+      <label class="lbl">주소</label><textarea id="dlAddr" style="min-height:64px" placeholder="도로명 주소 + 상세주소" oninput="mFeeHint()"></textarea>
       <label class="lbl">배송메시지 (선택)</label><input id="dlMemo" type="text" placeholder="예) 부재 시 문 앞">
+      <label class="lbl">포장 추가 (선택 · 안 고르면 미포함)</label>
+      <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;font-size:14px">
+        <label style="display:inline-flex;align-items:center;gap:6px"><input type="checkbox" id="dlIceBox" onchange="mFeeHint()" style="width:auto"> 🧊 아이스박스 <span class="muted">+1,500원</span></label>
+        <label style="display:inline-flex;align-items:center;gap:6px">❄️ 아이스팩 <select id="dlIcePack" onchange="mFeeHint()" style="width:auto">${[0,1,2,3,4,5,6].map(n => `<option value="${n}">${n}개</option>`).join('')}</select> <span class="muted">1개 400원</span></label>
+      </div>
+      <div id="mFeeHint"></div>
       <div class="row"><button class="btn" id="dlBtn" onclick="dlSend()">배송요청 보내기</button></div>
     </div>`;
   } else {
@@ -2360,7 +2395,7 @@ function paneShip() {
       <div class="h"><span class="t"${isC ? ' style="text-decoration:line-through"' : ''}>${esc(plainName(s.product))}${s.option ? ' · ' + esc(s.option) : ''} × ${s.qty}</span>
         <span class="pill ${k}"${isC ? ' style="background:#eceef2;color:#7b8090"' : ''}>${isC ? '❌ 취소됨' : esc(st)}</span></div>
       <div class="m">${esc(s.receiver || '')} · ${esc(fmtDT(s.at))}
-        ${s.invoice ? `<br>송장 ${esc(s.invoice)} ${esc(s.courier || '')}` : ''}</div>
+        ${s.invoice ? `<br>송장 ${esc(s.invoice)} ${esc(s.courier || '')}` : ''}${s.pack ? `<br>🧊 포장 추가: ${esc(s.pack)}` : ''}</div>
       ${s.canCancel
         ? `<div class="row" style="margin-top:9px"><button class="btn mini ghost" onclick="this.disabled=true;this.textContent='⏳ 취소 중...';dlCancel('${esc(s.at)}').finally(()=>{this.disabled=false;this.textContent='요청 취소'})">요청 취소</button></div>`
         : (!isC && st.indexOf('접수') >= 0 ? `<div class="locked">🔒 ${esc(dlOneLine(s.cancelWhy) || '변경은 물류담당자에게 문의해주세요')}</div>` : '')}
@@ -2458,6 +2493,7 @@ window.dlSend = async function () {
   const qty = Number($('dlQty').value) || 0;
   const receiver = $('dlRcv').value.trim(), phone = $('dlPh').value.trim();
   const addr = $('dlAddr').value.trim(), memo = $('dlMemo').value.trim();
+  const icebox = !!($('dlIceBox') && $('dlIceBox').checked), icepack = Number(($('dlIcePack') || {}).value || 0);
   if (qty < 1) { alert('수량을 확인해주세요.'); return; }
   if (!receiver) { alert('받는사람을 입력해주세요.'); return; }
   if (!addr) { alert('주소를 입력해주세요.'); return; }
@@ -2478,7 +2514,7 @@ window.dlSend = async function () {
   btn.disabled = true; btn.textContent = '보내는 중…';
   try {
     const d = await dlApi('submitShipping', {
-      product: it.product, option: it.option || '', qty, receiver, phone, addr, memo
+      product: it.product, option: it.option || '', qty, receiver, phone, addr, memo, icebox, icepack
     });
     if (d && d.ok) {
       if (d.queued && !d.dup) dlApi('sqKick', {}).catch(() => {});   // ⚡ 12-08 시트에도 바로 기록(답은 안 기다림)
@@ -2573,6 +2609,7 @@ window.srOpen = function (idx) {
   window._srIt = it;
   sheet(`<h3>↩️ 구매처 반품</h3>
     <p class="muted" style="font-size:12.5px">창고의 내 재고를 구매처로 돌려보내요. 구매처에 반품 신청은 <b>직접</b> 먼저 해주세요.</p>
+    <div style="font-size:12.5px;color:#8a4b00;background:#fff6e5;border:1px solid #ffd99a;border-radius:8px;padding:6px 10px;margin:6px 0">💰 1월 1일 접수분부터 <b>포장 인건비 1,000원</b>이 택배비 잔액에서 빠져요 (반품 처리될 때 한 번).</div>
     <div class="m" style="font-size:13px"><b>${esc(plainName(it.product))}${it.option ? ' · ' + esc(it.option) : ''}</b> · 반품 가능 ${can}개</div>
     <label class="lbl">반품 수량 (낱개)</label><input id="srQtyM" type="number" inputmode="numeric" min="1" max="${can}" value="${can}">
     <label class="lbl">반품 사유</label><select id="srReasonM" style="width:100%">${RET_REASONS_M.map(x => `<option>${x}</option>`).join('')}</select>
@@ -3916,7 +3953,10 @@ window.mGuide = function () {
       <ol><li>주문이 오면 <b>배송요청</b>에 상품과 받는 분 주소를 넣어요.</li>
       <li>물류담당자가 발송하면 <b>운송장 번호</b>가 생겨요.</li>
       <li>오늘 꼭 보내야 하는 입고는 배송요청의 <b>⚡ 당일 검수 요청</b>으로 먼저 검수를 신청하세요(1건 5,000원 · 오후 3시 마감 · 검수 전 취소 시 환불).</li>
-      <li>택배비는 잔액에서 자동으로 빠져요. <b>같은 분에게 한 번에 보내면 택배비는 한 번만</b>.</li></ol>
+      <li>택배비는 잔액에서 자동으로 빠져요. <b>같은 분에게 한 번에 보내면 택배비는 한 번만</b>.</li>
+      <li>🧊 <b>아이스박스(1,500원)·아이스팩(1개 400원)</b>은 배송요청 때 <b>포장 추가</b>에서 골라요(안 고르면 미포함).</li>
+      <li>🍊 제주도 +6,000원 · 🏝 도서산간 +3,000원(무게·크기 따라 추가). 제주도는 발송될 때 자동으로 빠져요.</li>
+      <li>↩️ 구매처 반품은 1월 1일 접수분부터 포장 인건비 1,000원이 빠져요.</li></ol>
       <b>고객이 반품하면</b> 배송요청의 <b>↩️ 반품 접수</b>로 알려 주세요. 도착하면 재고로 돌아가요(반품 배송비 차감). 상품 상태에 문제가 있으면 사진과 안내를 보내 드려요 → <b>📮 물류 문의</b>로 처리 방법을 알려 주세요.
       <br>${go2('ship', '🚚 배송요청')}`)}
     ${sec('⑤ 💳 선불잔액 · 충전', `

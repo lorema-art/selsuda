@@ -2273,7 +2273,7 @@ function paneInv() {
             ? `<div class="invSite"><a href="#" data-site="${esc(it.site)}" onclick="openBuySite(this.dataset.site);return false;">🔗 ${esc(it.site)}</a></div>`
             : `<div class="invSite">🔗 ${esc(it.site)}</div>`) : ''}${it.expiry ? `<div class="muted" style="font-size:11.5px">📅 유통기한 ${esc(it.expiry)}${exBadge(it)}</div>` : ''}
           ${retCanOf(it) > 0 ? `<div style="margin-top:4px"><button class="btn mini ghost" onclick="srOpen(${DL.inv.indexOf(it)})">↩️ 구매처 반품</button></div>` : ''}</td>
-          <td class="n ${send <= 0 ? 'zero' : ''}">${send}${roBadge(it)}${Number(it.reserved) > 0 ? `<div class="rsv">발송대기 ${it.reserved}</div>` : ''}${Number(it.retHold) > 0 ? `<div class="rsv">반품대기 ${it.retHold}</div>` : ''}${Number(it.pending) > 0 ? `<div class="pend">입고전 ${it.pending}</div>` : ''}</td></tr>`;
+          <td class="n ${send <= 0 ? 'zero' : ''}">${send}${roBadge(it)}${Number(it.reserved) > 0 ? `<div class="rsv">발송대기 ${it.reserved}</div>` : ''}${Number(it.retHold) > 0 ? `<div class="rsv">반품대기 ${it.retHold}</div>` : ''}${Number(it.pending) > 0 ? `<div class="pend">입고전 ${it.pending}</div>` : ''}${Number(it.dmg) > 0 ? `<div class="dmg">반품제품 훼손수량 ${it.dmg}</div>` : ''}</td></tr>`;
       }).join('') + `<tr id="invNone1" style="display:none"><td colspan="2" class="muted">검색과 일치하는 재고가 없어요.</td></tr>`
       + `</tbody></table></div>`
     : `<div class="empty">아직 등록된 재고가 없어요.<br>위에서 입고 등록을 하면 강사 검수 후 반영돼요.</div>`;
@@ -3948,7 +3948,8 @@ window.mGuide = function () {
       <li>도착하면 물류담당자가 <b>검수</b>하고 내 재고에 올려요.</li>
       <li><b>🛒 재주문 알림</b> — 재고관리 맨 위에 <b>며칠 뒤 떨어질지</b>·<b>추천 주문 개수</b>. 🟠이면 지금 주문할 때!</li>
       <li><b>⏰ 유통기한 알림</b> — 유통기한 전에 <b>다 팔 수 있는지</b>·<b>몇 개 남을지</b> 미리 알려 줘요. <b>생활용품·가전</b>은 유통기한 칸에 제조일자가 들어갈 수 있어 자동으로 분류해 알림에서 빼요(🏷️ 무시 표시).</li>
-      <li>물건에 문제가 있으면 <b>사진과 안내</b>가 와요. 필요하면 <b>↩️ 구매처 반품</b>을 하세요.</li></ol>
+      <li>물건에 문제가 있으면 <b>사진과 안내</b>가 와요. 필요하면 <b>↩️ 구매처 반품</b>을 하세요.</li>
+      <li>고객 반품 중 상태에 문제가 있는 상품은 재고 합계에 넣지 않고 <b>반품제품 훼손수량</b>으로 따로 보여요.</li></ol>
       ${go2('inv', '📦 재고관리')}`)}
     ${sec('④ 🚚 고객에게 보내기 — 배송요청 · 반품', `
       <ol><li>주문이 오면 <b>배송요청</b>에 상품과 받는 분 주소를 넣어요.</li>

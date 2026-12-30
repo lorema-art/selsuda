@@ -1037,7 +1037,8 @@ function mAsHtml(items, off) {
   const col = r => (r === '요청됨' || r === '이미 요청') ? '#2bb673' : (r === '주문취소' || r === '켜기 전 주문' ? '#8a90a0' : '#e0457e');
   const ok = items.filter(x => x.res === '요청됨' || x.res === '이미 요청').length;
   return `<details class="card" style="margin:0 0 12px" ${ok < items.length ? 'open' : ''}><summary style="font-weight:700">🤖 오늘 스토어 주문 자동 배송요청 <span class="muted" style="font-weight:400">(요청 ${ok} / 주문 ${items.length})</span></summary>
-    <div class="muted" style="font-size:12px;margin:6px 0">창고에 있는 상품(이름이 똑같은 것)은 PC 프로그램이 알아서 배송요청·발주확인해요. 자동으로 들어간 주문은 직접 또 넣지 마세요.</div>${sw}`
+    <div class="muted" style="font-size:12px;margin:6px 0">창고에 있는 상품(이름이 똑같은 것, 옵션 상품은 창고에서 그 옵션을 찾은 것)은 PC 프로그램이 알아서 배송요청·발주확인해요. 자동으로 들어간 주문은 직접 또 넣지 마세요.</div>${sw}`
+    + (items.some(x => x.res === '확인 필요' || x.res === '재고 부족') ? `<div style="background:#fff0f5;border-radius:8px;padding:7px 9px;margin:4px 0;font-size:12.5px;color:#c2185b">⚠ <b>확인 필요 ${items.filter(x => x.res === '확인 필요' || x.res === '재고 부족').length}건</b> — 창고에서 맞는 옵션을 못 찾았거나 재고가 모자라 자동 요청하지 않았어요. 창고 재고를 확인하고 직접 배송요청해 주세요.</div>` : '')
     + items.map(x => `<div style="border-top:1px solid #eee;padding:7px 0;font-size:13px"><b style="color:${col(x.res)}">${esc(x.res)}</b> · ${esc(String(x.paid || '').slice(11, 16))} · ${esc(x.receiver)} · ${esc(nm(x.name))}${x.option ? ' / ' + esc(x.option) : ''} × ${x.qty}`
       + (x.invoice ? `<div style="font-size:12px;color:#777">🚚 ${esc(x.courier || '')} ${esc(x.invoice)}</div>` : '')
       + (x.why ? `<div style="font-size:12px;color:${col(x.res)}">${esc(x.why)}</div>` : '') + `</div>`).join('') + `</details>`;

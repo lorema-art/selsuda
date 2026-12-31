@@ -766,7 +766,7 @@ window.coSubmit = async function () {
   } catch (_) { alert('연결 오류로 신청하지 못했어요.'); btn.disabled = false; btn.textContent = '신청하기'; }
 };
 window.coCancel = async function (date, time) {
-  if (!confirm(`${dayLabel(date)} ${time} 신청을 취소할까요?\n시작 3시간 전까지는 횟수가 돌아와요.`)) return;
+  if (!confirm(`${dayLabel(date)} ${time} 신청을 취소할까요?\n취소하면 횟수가 다시 돌아와요.`)) return;
   try {
     const d = await coApi('cancel', { date, time });
     if (d && d.ok) { toast(d.refunded ? '취소했어요 (횟수 복구)' : '취소했어요'); viewCoach(); }
